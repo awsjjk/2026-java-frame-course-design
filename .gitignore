@@ -1,0 +1,9 @@
+target/
+logs/
+.idea/
+*.iml
+.env
+*.local.properties
+*.log
+node_modules/
+dist/
