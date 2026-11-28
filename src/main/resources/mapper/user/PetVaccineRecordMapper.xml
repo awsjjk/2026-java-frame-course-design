@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.user.mapper.PetVaccineRecordMapper">
+
+    <select id="selectVaccinePage" resultType="com.petcare.user.model.vo.VaccineRecordVO">
+        SELECT v.record_id,
+               v.pet_id,
+               p.pet_name,
+               p.owner_id,
+               owner.real_name AS owner_name,
+               owner.phone     AS owner_phone,
+               v.vaccine_name,
+               v.vaccine_type,
+               v.vaccinated_date,
+               v.next_due_date,
+               v.batch_no,
+               v.operator_id,
+               op.real_name    AS operator_name,
+               v.remark
+        FROM pet_vaccine_record v
+        INNER JOIN pet_profile p ON v.pet_id = p.pet_id
+        INNER JOIN sys_user owner ON p.owner_id = owner.user_id
+        INNER JOIN sys_user op ON v.operator_id = op.user_id
+        WHERE p.is_deleted = 0
+        <if test="petId != null">
+            AND v.pet_id = #{petId}
+        </if>
+        <if test="ownerId != null">
+            AND p.owner_id = #{ownerId}
+        </if>
+        ORDER BY v.vaccinated_date DESC, v.record_id DESC
+    </select>
+
+    <select id="selectVaccineAlerts" resultType="com.petcare.user.model.vo.VaccineRecordVO">
+        SELECT v.record_id,
+               v.pet_id,
+               p.pet_name,
+               p.owner_id,
+               owner.real_name AS owner_name,
+               owner.phone     AS owner_phone,
+               v.vaccine_name,
+               v.vaccine_type,
+               v.vaccinated_date,
+               v.next_due_date,
+               v.batch_no,
+               v.operator_id,
+               op.real_name    AS operator_name,
+               v.remark
+        FROM pet_vaccine_record v
+        INNER JOIN pet_profile p ON v.pet_id = p.pet_id
+        INNER JOIN sys_user owner ON p.owner_id = owner.user_id
+        INNER JOIN sys_user op ON v.operator_id = op.user_id
+        WHERE p.is_deleted = 0
+          AND v.next_due_date &lt;= #{deadlineDate}
+        <if test="ownerId != null">
+            AND p.owner_id = #{ownerId}
+        </if>
+        ORDER BY v.next_due_date ASC, v.record_id DESC
+    </select>
+
+</mapper>

@@ -7,6 +7,8 @@ import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
 import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
+import com.petcare.common.interceptor.AuthInterceptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -38,14 +40,19 @@ import java.util.TimeZone;
         "com.petcare.clinic.controller",
         "com.petcare.boarding.controller",
         "com.petcare.finance.controller",
+        "com.petcare.common.controller",
         "com.petcare.common.exception",
-        "com.petcare.common.aop"
+        "com.petcare.common.aop",
+        "com.petcare.common.interceptor"
 })
 @EnableAspectJAutoProxy(proxyTargetClass = true)
 public class SpringMvcConfig implements WebMvcConfigurer {
 
     private static final String DATE_PATTERN = "yyyy-MM-dd";
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
+
+    @Autowired
+    private AuthInterceptor authInterceptor;
 
     @Value("${upload.base.dir:./uploads}")
     private String uploadBaseDir;
@@ -97,7 +104,9 @@ public class SpringMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // TODO: 公共骨架 AuthInterceptor 就绪后在此注册拦截 /api/**（放行 /api/auth/login, /api/auth/register, /uploads/**）
+        registry.addInterceptor(authInterceptor)
+                .addPathPatterns("/api/**")
+                .excludePathPatterns("/api/auth/login", "/api/auth/register", "/uploads/**");
     }
 
     @Bean
