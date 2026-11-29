@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PetCare 智慧宠物医院综合诊疗与服务平台</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <!-- Toast 容器 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- 通用模态框 -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-dialog" class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-title" class="modal-title">标题</h3>
+        <button id="modal-close-btn" class="icon-btn" type="button" aria-label="关闭">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- 登录 / 注册视图 -->
+  <section id="auth-view" class="auth-view">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo">🐾</div>
+        <div>
+          <h1>PetCare 智慧宠物医院</h1>
+          <p>综合诊疗 · 寄养照护 · 库存财务一体化平台</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-tab="login">账号登录</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">宠主注册</button>
+      </div>
+
+      <!-- 登录表单 -->
+      <form id="login-form" class="auth-form">
+        <div class="form-group">
+          <label for="login-username">登录账号</label>
+          <input id="login-username" name="username" type="text" required placeholder="请输入用户名" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">登录密码</label>
+          <input id="login-password" name="password" type="password" required placeholder="请输入密码" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">立即登录</button>
+      </form>
+
+      <!-- 宠主注册表单 -->
+      <form id="register-form" class="auth-form hidden">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="reg-username">用户名</label>
+            <input id="reg-username" name="username" type="text" required placeholder="4-32位字母或数字" />
+          </div>
+          <div class="form-group">
+            <label for="reg-realname">真实姓名</label>
+            <input id="reg-realname" name="realName" type="text" required placeholder="请输入姓名" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="reg-phone">手机号</label>
+            <input id="reg-phone" name="phone" type="tel" required placeholder="11位手机号" />
+          </div>
+          <div class="form-group">
+            <label for="reg-password">设置密码</label>
+            <input id="reg-password" name="password" type="password" required placeholder="至少6位" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">注册宠主账号</button>
+      </form>
+
+      <details class="api-config-box">
+        <summary>后端服务地址配置</summary>
+        <div class="api-config-inner">
+          <input id="api-base-input" type="url" placeholder="http://localhost:8080/petcare-ssm" />
+          <button id="save-api-base-btn" type="button" class="btn btn-outline btn-sm">保存</button>
+        </div>
+        <p class="hint-text">当前请求前缀：<code id="api-base-preview"></code></p>
+      </details>
+    </div>
+  </section>
+
+  <!-- 主应用工作台 -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-logo">🐾 PetCare</span>
+        <button id="sidebar-close-btn" class="icon-btn mobile-only" type="button">&times;</button>
+      </div>
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+      <div class="sidebar-footer">
+        <div class="server-pill" id="server-pill" title="点击修改后端地址">API 已配置</div>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-toggle-btn" class="icon-btn mobile-only" type="button">☰</button>
+          <h2 id="page-title" class="page-title">工作台</h2>
+        </div>
+        <div class="topbar-right">
+          <span id="user-role-badge" class="badge badge-teal">ROLE</span>
+          <span id="user-name-label" class="user-name">未登录</span>
+          <button id="logout-btn" type="button" class="btn btn-outline btn-sm">退出登录</button>
+        </div>
+      </header>
+
+      <main id="page-content" class="page-content"></main>
+    </div>
+  </div>
+
+  <script src="js/constants.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/pages-auth.js"></script>
+  <script src="js/pages-user.js"></script>
+  <script src="js/pages-clinic.js"></script>
+  <script src="js/pages-boarding.js"></script>
+  <script src="js/pages-finance.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
