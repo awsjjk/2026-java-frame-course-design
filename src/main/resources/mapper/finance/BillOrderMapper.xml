@@ -41,9 +41,11 @@
                b.pay_method,
                b.paid_at,
                b.operator_id,
+               op.real_name AS operator_name,
                b.created_at
         FROM bill_order b
         INNER JOIN sys_user o ON b.owner_id = o.user_id
+        LEFT JOIN sys_user op ON b.operator_id = op.user_id
         <where>
             <if test="ownerId != null">
                 AND b.owner_id = #{ownerId}

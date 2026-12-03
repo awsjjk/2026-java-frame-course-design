@@ -12,18 +12,20 @@
     </insert>
 
     <select id="selectTopMedicines" resultType="com.petcare.finance.model.vo.TopMedicineVO">
-        SELECT d.fee_name                  AS item_name,
-               SUM(d.quantity)             AS total_qty,
-               SUM(d.subtotal_amount)      AS total_amount
+        SELECT i.item_id                AS item_id,
+               i.item_name              AS item_name,
+               SUM(d.quantity)          AS total_qty,
+               SUM(d.subtotal_amount)   AS total_amount
         FROM bill_detail d
         INNER JOIN bill_order b ON d.bill_id = b.bill_id
+        INNER JOIN inventory_item i ON d.item_id = i.item_id
         WHERE b.pay_status = 1
           AND b.biz_type = 1
           AND d.item_id IS NOT NULL
           AND b.paid_at &gt;= #{start}
           AND b.paid_at &lt; #{end}
-        GROUP BY d.fee_name
-        ORDER BY total_qty DESC
+        GROUP BY i.item_id, i.item_name
+        ORDER BY total_qty DESC, total_amount DESC, i.item_id ASC
         LIMIT 10
     </select>
 

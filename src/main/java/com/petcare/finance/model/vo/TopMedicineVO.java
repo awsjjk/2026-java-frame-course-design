@@ -4,9 +4,18 @@ import java.math.BigDecimal;
 
 public class TopMedicineVO {
 
+    private Long itemId;
     private String itemName;
     private Long totalQty;
     private BigDecimal totalAmount;
+
+    public Long getItemId() {
+        return itemId;
+    }
+
+    public void setItemId(Long itemId) {
+        this.itemId = itemId;
+    }
 
     public String getItemName() {
         return itemName;

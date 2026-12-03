@@ -13,6 +13,7 @@ import com.petcare.finance.model.dto.BillCreateResultDTO;
 import com.petcare.finance.model.dto.BillItemDTO;
 import com.petcare.finance.model.dto.ItemSnapshotDTO;
 import com.petcare.finance.service.BillFacadeService;
+import com.petcare.finance.service.BillService;
 import com.petcare.finance.service.InventoryFacadeService;
 import com.petcare.user.mapper.SysUserMapper;
 import com.petcare.user.model.entity.SysUser;
@@ -90,6 +91,9 @@ class ModuleDIntegrationTest {
 
     @Autowired
     private BillFacadeService billFacadeService;
+
+    @Autowired
+    private BillService billService;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -265,6 +269,11 @@ class ModuleDIntegrationTest {
         BizException duplicate = assertThrows(BizException.class, () -> billFacadeService.createBill(clinicBill));
         assertEquals(BizCode.BILL_ALREADY_EXISTS, duplicate.getCode());
 
+        // Service 层直接调用：收银操作人不可为空 -> 10001
+        BizException noOperator = assertThrows(BizException.class,
+                () -> billService.payBill(created.getBillId(), 1, null, RoleCode.STAFF));
+        assertEquals(BizCode.PARAM_ERROR, noOperator.getCode());
+
         // 宠主数据隔离
         JsonNode ownerBills = getJson("/api/bills", owner1Token);
         assertEquals(1, ownerBills.at("/data/total").asInt());
@@ -293,8 +302,10 @@ class ModuleDIntegrationTest {
         assertEquals(BizCode.BILL_STATUS_INVALID, postJson("/api/bills/" + created.getBillId() + "/pay",
                 Map.of("payMethod", 1), owner1Token).get("code").asInt());
 
-        // 按状态/来源筛选
-        assertEquals(1, getJson("/api/bills?payStatus=1&bizType=1", staffToken).at("/data/total").asInt());
+        // 按状态/来源筛选，并校验列表中的收银员姓名
+        JsonNode paidBills = getJson("/api/bills?payStatus=1&bizType=1", staffToken);
+        assertEquals(1, paidBills.at("/data/total").asInt());
+        assertEquals("张宠主", paidBills.at("/data/list/0/operatorName").asText());
         assertEquals(0, getJson("/api/bills?payStatus=0", staffToken).at("/data/total").asInt());
 
         // 报表：门诊营收 81、趋势补齐 7 天、用药 Top10、低库存 0
@@ -306,6 +317,7 @@ class ModuleDIntegrationTest {
         assertEquals(7, report.at("/data/revenueTrend").size());
         assertEquals(0, new BigDecimal("81.00").compareTo(decimal(report.at("/data/revenueTrend/6/amount"))));
         assertEquals(1, report.at("/data/topMedicines").size());
+        assertEquals(itemId, report.at("/data/topMedicines/0/itemId").asLong());
         assertEquals(2, report.at("/data/topMedicines/0/totalQty").asInt());
         assertEquals("阿莫西林胶囊", report.at("/data/topMedicines/0/itemName").asText());
         assertEquals(BizCode.FORBIDDEN, getJson("/api/reports/overview", staffToken).get("code").asInt());
@@ -351,6 +363,58 @@ class ModuleDIntegrationTest {
         assertEquals(0, new BigDecimal("381.00").compareTo(decimal(finalReport.at("/data/totalRevenue"))));
         assertEquals(0, new BigDecimal("381.00")
                 .compareTo(decimal(finalReport.at("/data/revenueTrend/6/amount"))));
+    }
+
+    @Test
+    void topMedicinesGroupByItemIdAcrossRenameAndDuplicateName() throws Exception {
+        long itemA = createItem("MED-DUP-001", "同名药品", "10.00", 5);
+        long itemB = createItem("MED-DUP-002", "同名药品", "20.00", 5);
+        postJson("/api/inventory/" + itemA + "/stock-in", Map.of("changeType", 1, "quantity", 10), staffToken);
+        postJson("/api/inventory/" + itemB + "/stock-in", Map.of("changeType", 1, "quantity", 10), staffToken);
+
+        // 第一次：A 开 2 盒并支付
+        ItemSnapshotDTO snapA1 = inventoryFacadeService.deductStockForPrescription(itemA, 2, 7001L, doctorId);
+        BillCreateResultDTO bill1 = billFacadeService.createBill(
+                drugBill(7001L, itemA, snapA1.getItemName(), snapA1.getUnitPrice(), 2));
+        payBillAndAssert(bill1);
+
+        // A 改名后，再次开 1 盒并支付
+        assertEquals(BizCode.SUCCESS, putJson("/api/inventory/" + itemA,
+                Map.of("itemName", "改名后药品"), staffToken).get("code").asInt());
+        ItemSnapshotDTO snapA2 = inventoryFacadeService.deductStockForPrescription(itemA, 1, 7002L, doctorId);
+        BillCreateResultDTO bill2 = billFacadeService.createBill(
+                drugBill(7002L, itemA, snapA2.getItemName(), snapA2.getUnitPrice(), 1));
+        payBillAndAssert(bill2);
+
+        // B 与 A 改名前的快照同名，开 1 盒并支付
+        ItemSnapshotDTO snapB = inventoryFacadeService.deductStockForPrescription(itemB, 1, 7003L, doctorId);
+        BillCreateResultDTO bill3 = billFacadeService.createBill(
+                drugBill(7003L, itemB, snapB.getItemName(), snapB.getUnitPrice(), 1));
+        payBillAndAssert(bill3);
+
+        // 按 item_id 归并：A 改名前后合计 3，B 独立 1；展示当前品名
+        JsonNode top = getJson("/api/reports/overview?days=7", adminToken).at("/data/topMedicines");
+        assertEquals(2, top.size());
+        assertEquals(itemA, top.at("/0/itemId").asLong());
+        assertEquals("改名后药品", top.at("/0/itemName").asText());
+        assertEquals(3, top.at("/0/totalQty").asInt());
+        assertEquals(itemB, top.at("/1/itemId").asLong());
+        assertEquals("同名药品", top.at("/1/itemName").asText());
+        assertEquals(1, top.at("/1/totalQty").asInt());
+    }
+
+    private BillCreateRequest drugBill(Long bizId, long itemId, String feeName, BigDecimal unitPrice, int quantity) {
+        BillCreateRequest request = new BillCreateRequest();
+        request.setOwnerId(owner1Id);
+        request.setBizType(1);
+        request.setBizId(bizId);
+        request.setItems(List.of(new BillItemDTO(itemId, feeName, unitPrice, quantity)));
+        return request;
+    }
+
+    private void payBillAndAssert(BillCreateResultDTO bill) throws Exception {
+        JsonNode res = postJson("/api/bills/" + bill.getBillId() + "/pay", Map.of("payMethod", 1), owner1Token);
+        assertEquals(BizCode.SUCCESS, res.get("code").asInt());
     }
 
     private long createItem(String skuCode, String itemName, String unitPrice, int threshold) throws Exception {

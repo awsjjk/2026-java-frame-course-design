@@ -135,11 +135,17 @@ public class BillServiceImpl implements BillService, BillFacadeService {
         if (payMethod == null || payMethod < 1 || payMethod > 4) {
             throw new BizException(BizCode.PARAM_ERROR, "支付方式枚举非法");
         }
+        if (operatorId == null) {
+            throw new BizException(BizCode.PARAM_ERROR, "收银操作人不能为空");
+        }
         BillOrder bill = billId == null ? null : billOrderMapper.selectById(billId);
         if (bill == null) {
             throw new BizException(BizCode.NOT_FOUND, "账单不存在");
         }
         assertOwnerVisible(bill.getOwnerId(), operatorId, currentRole);
+        if (userFacadeService.getUserSimpleById(operatorId) == null) {
+            throw new BizException(BizCode.NOT_FOUND, "收银操作人不存在");
+        }
 
         // 幂等核销：只有 pay_status=0 才允许更新，影响行数为 0 说明已支付或已作废
         if (billOrderMapper.markPaid(billId, payMethod, operatorId) == 0) {
