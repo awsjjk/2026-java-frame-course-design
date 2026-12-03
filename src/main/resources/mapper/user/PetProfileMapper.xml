@@ -43,6 +43,9 @@
         <if test="ownerId != null">
             AND p.owner_id = #{ownerId}
         </if>
+        <if test="species != null and species != ''">
+            AND p.species = #{species}
+        </if>
         <if test="keyword != null and keyword != ''">
             AND (
                 p.pet_name LIKE CONCAT('%', #{keyword}, '%')
@@ -50,7 +53,35 @@
                 OR u.real_name LIKE CONCAT('%', #{keyword}, '%')
             )
         </if>
-        ORDER BY p.pet_id DESC
+        <choose>
+            <when test="sortBy == 'weight_kg' and sortOrder == 'asc'">
+                ORDER BY p.weight_kg ASC, p.pet_id DESC
+            </when>
+            <when test="sortBy == 'weight_kg'">
+                ORDER BY p.weight_kg DESC, p.pet_id DESC
+            </when>
+            <when test="sortBy == 'created_at' and sortOrder == 'asc'">
+                ORDER BY p.created_at ASC, p.pet_id ASC
+            </when>
+            <when test="sortBy == 'created_at'">
+                ORDER BY p.created_at DESC, p.pet_id DESC
+            </when>
+            <when test="sortOrder == 'asc'">
+                ORDER BY p.pet_id ASC
+            </when>
+            <otherwise>
+                ORDER BY p.pet_id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="countPetsGroupBySpecies" resultType="java.util.LinkedHashMap">
+        SELECT species,
+               COUNT(pet_id) AS cnt
+        FROM pet_profile
+        WHERE is_deleted = 0
+        GROUP BY species
+        ORDER BY cnt DESC
     </select>
 
 </mapper>
