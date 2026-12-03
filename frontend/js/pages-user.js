@@ -365,13 +365,20 @@
                     <td>${esc(u.specialty || '-')}</td>
                     <td>${u.status === 1 ? '<span class="badge badge-green">正常</span>' : '<span class="badge badge-red">禁用</span>'}</td>
                     <td class="actions-cell">
-                      ${isAdmin ? `<button class="btn btn-outline btn-sm" data-toggle-id="${u.userId}" data-next="${u.status === 1 ? 0 : 1}">${u.status === 1 ? '禁用' : '启用'}</button>` : '-'}
+                      ${isAdmin ? `
+                        <button class="btn btn-outline btn-sm" data-role-id="${u.userId}">分配角色</button>
+                        <button class="btn btn-outline btn-sm" data-toggle-id="${u.userId}" data-next="${u.status === 1 ? 0 : 1}">${u.status === 1 ? '禁用' : '启用'}</button>
+                      ` : '-'}
                     </td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           `;
+          wrap.querySelectorAll('[data-role-id]').forEach((btn) => {
+            const targetUser = res.list.find((x) => Number(x.userId) === Number(btn.dataset.roleId));
+            btn.addEventListener('click', () => openRoleModal(targetUser, load));
+          });
           wrap.querySelectorAll('[data-toggle-id]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               try {
@@ -455,8 +462,156 @@
     load();
   }
 
+  async function openRoleModal(targetUser, onDone) {
+    if (!targetUser) return;
+    let roles = [
+      { roleId: 1, roleCode: 'ADMIN', roleName: '系统管理员' },
+      { roleId: 2, roleCode: 'DOCTOR', roleName: '执业兽医' },
+      { roleId: 3, roleCode: 'STAFF', roleName: '前台与护工' },
+      { roleId: 4, roleCode: 'OWNER', roleName: '注册宠主' }
+    ];
+    try {
+      const remoteRoles = await Api.listRoles();
+      if (Array.isArray(remoteRoles) && remoteRoles.length) {
+        roles = remoteRoles;
+      }
+    } catch (err) {
+      // 使用内置角色列表兜底
+    }
+
+    openModal({
+      title: `分配角色：${targetUser.realName || targetUser.username}`,
+      bodyHtml: `
+        <form id="role-assign-form">
+          <div class="form-group">
+            <label>目标角色 *</label>
+            <select name="roleId" required>
+              ${roles.map((r) => `<option value="${r.roleId}" ${r.roleCode === targetUser.roleCode ? 'selected' : ''}>${esc(r.roleName)} (${esc(r.roleCode)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>医生擅长科室/职称（分配为执业兽医时可填写）</label>
+            <input name="specialty" value="${esc(targetUser.specialty || '')}" placeholder="如：内科主治医师" />
+          </div>
+        </form>
+      `,
+      buttons: [
+        { text: '取消', cls: 'btn-outline' },
+        {
+          text: '保存分配',
+          cls: 'btn-primary',
+          onClick: async (close, body) => {
+            const fd = new FormData(body.querySelector('#role-assign-form'));
+            const payload = Object.fromEntries(fd.entries());
+            payload.roleId = Number(payload.roleId);
+            try {
+              await Api.updateUserRole(targetUser.userId, payload);
+              toast('用户角色已更新', 'success');
+              close();
+              onDone();
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  // ==================== 4. 系统操作审计日志（管理员） ====================
+  async function renderAuditLogs(container) {
+    const state = { pageNum: 1, pageSize: 15, module: '', status: '', keyword: '' };
+
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">系统操作审计日志</span>
+        </div>
+        <div class="toolbar">
+          <select id="al-module">
+            <option value="">全部模块</option>
+            <option value="USER">用户与档案 (USER)</option>
+            <option value="CLINIC">门诊诊疗 (CLINIC)</option>
+            <option value="BOARDING">寄养照护 (BOARDING)</option>
+            <option value="FINANCE">库存财务 (FINANCE)</option>
+            <option value="COMMON">公共服务 (COMMON)</option>
+          </select>
+          <select id="al-status">
+            <option value="">全部状态</option>
+            <option value="SUCCESS">成功 (SUCCESS)</option>
+            <option value="FAIL">失败 (FAIL)</option>
+          </select>
+          <input id="al-keyword" type="text" placeholder="搜索操作描述 / 操作人 / 接口路径" />
+          <button id="al-search-btn" class="btn btn-outline btn-sm" type="button">查询</button>
+        </div>
+        <div class="table-wrap" id="audit-log-table-wrap"></div>
+        <div id="audit-log-pagination"></div>
+      </div>
+    `;
+
+    async function load() {
+      try {
+        const res = normalizePage(await Api.listAuditLogs(state));
+        const wrap = container.querySelector('#audit-log-table-wrap');
+        if (!res.list.length) {
+          wrap.innerHTML = '<div class="empty-state">暂无审计日志记录</div>';
+        } else {
+          wrap.innerHTML = `
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>时间</th>
+                  <th>模块</th>
+                  <th>操作</th>
+                  <th>操作人 / 角色</th>
+                  <th>请求接口</th>
+                  <th>状态</th>
+                  <th>耗时(ms)</th>
+                  <th>失败说明</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${res.list.map((log) => `
+                  <tr>
+                    <td>${log.logId}</td>
+                    <td>${esc(log.createdAt || '-')}</td>
+                    <td><span class="badge badge-teal">${esc(C.AUDIT_MODULES[log.module] || log.module)}</span></td>
+                    <td><strong>${esc(log.action)}</strong></td>
+                    <td>${esc(log.username || (log.userId ? `#${log.userId}` : '匿名'))} ${log.roleCode ? `<span class="badge badge-gray">${esc(C.ROLES[log.roleCode] || log.roleCode)}</span>` : ''}</td>
+                    <td><code>${esc(log.requestMethod || '')} ${esc(log.requestUri || '-')}</code></td>
+                    <td>${badge(C.AUDIT_STATUS, log.status)}</td>
+                    <td>${esc(log.costMs ?? 0)}</td>
+                    <td>${esc(log.errorMessage || '-')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+        renderPagination(container.querySelector('#audit-log-pagination'), res, (pg) => {
+          state.pageNum = pg;
+          load();
+        });
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    container.querySelector('#al-search-btn').addEventListener('click', () => {
+      state.module = container.querySelector('#al-module').value;
+      state.status = container.querySelector('#al-status').value;
+      state.keyword = container.querySelector('#al-keyword').value.trim();
+      state.pageNum = 1;
+      load();
+    });
+
+    load();
+  }
+
   window.PetCarePages = window.PetCarePages || {};
   window.PetCarePages.pets = renderPets;
   window.PetCarePages.vaccines = renderVaccines;
   window.PetCarePages.users = renderUsers;
+  window.PetCarePages.auditLogs = renderAuditLogs;
 })();

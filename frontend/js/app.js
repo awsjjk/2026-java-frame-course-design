@@ -142,12 +142,20 @@
       }
     });
 
-    // 退出登录
-    document.getElementById('logout-btn').addEventListener('click', () => {
-      Api.clearAuth();
-      currentUser = null;
-      showAuthView();
-      UI.toast('已退出登录', 'info');
+    // 退出登录（调用服务端注销 Token 并清理本地会话）
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      try {
+        if (Api.getToken()) {
+          await Api.logout();
+        }
+      } catch (err) {
+        // 即使网络异常或 Token 已过期也强制完成本地退出
+      } finally {
+        Api.clearAuth();
+        currentUser = null;
+        showAuthView();
+        UI.toast('已退出登录', 'info');
+      }
     });
 
     // 移动端侧边栏
