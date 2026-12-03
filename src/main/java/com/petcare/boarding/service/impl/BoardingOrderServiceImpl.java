@@ -22,6 +22,7 @@ import com.petcare.user.service.UserFacadeService;
 import org.apache.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -189,8 +190,16 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
         return orderMapper.selectOrderVoById(orderId);
     }
 
+    /**
+     * 支付成功回调：待结算(2) -&gt; 已完成(3)。
+     *
+     * <p>必须使用 REQUIRES_NEW。该方法由模块 D 的支付事务内触发，若沿用默认的 REQUIRED，
+     * 一旦本方法抛异常，Spring 会把外层支付事务标记为 rollback-only，调用方即便 catch 住
+     * 异常，提交时仍会抛 UnexpectedRollbackException，导致已成功的支付整体回滚。
+     * 独立事务后，回调失败只回滚它自己。</p>
+     */
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void markOrderCompleted(Long orderId) {
         if (orderId == null) {
             return;

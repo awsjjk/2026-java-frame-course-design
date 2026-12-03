@@ -74,8 +74,15 @@ class ModuleDIntegrationTest {
     }
 
     public static class BoardingCallbackStub implements BoardingCallbackService {
+
+        /** 置为 true 时模拟模块 C 回调内部抛异常 */
+        static volatile boolean failOnCall = false;
+
         @Override
         public void markOrderCompleted(Long boardingOrderId) {
+            if (failOnCall) {
+                throw new IllegalStateException("模拟模块 C 回写失败");
+            }
             COMPLETED_BOARDING_ORDERS.add(boardingOrderId);
         }
     }
@@ -355,6 +362,37 @@ class ModuleDIntegrationTest {
         assertEquals(0, new BigDecimal("381.00").compareTo(decimal(finalReport.at("/data/totalRevenue"))));
         assertEquals(0, new BigDecimal("381.00")
                 .compareTo(decimal(finalReport.at("/data/revenueTrend/6/amount"))));
+    }
+
+    /**
+     * 模块 C 回调失败不能拖垮支付：回调挂在 afterCommit 上、自身跑独立事务，
+     * 所以这里既不该抛 UnexpectedRollbackException，账单也必须保持已支付。
+     */
+    @Test
+    void paymentSurvivesCallbackFailure() throws Exception {
+        BillCreateRequest boardingBill = new BillCreateRequest();
+        boardingBill.setOwnerId(owner1Id);
+        boardingBill.setBizType(2);
+        boardingBill.setBizId(3003L);
+        boardingBill.setItems(List.of(
+                new BillItemDTO(null, "宠物寄养费（DOG-B02）", new BigDecimal("120.00"), 2)));
+        BillCreateResultDTO created = billFacadeService.createBill(boardingBill);
+
+        BoardingCallbackStub.failOnCall = true;
+        JsonNode paid;
+        try {
+            paid = postJson("/api/bills/" + created.getBillId() + "/pay",
+                    Map.of("payMethod", 1), owner1Token);
+        } finally {
+            BoardingCallbackStub.failOnCall = false;
+        }
+
+        assertEquals(BizCode.SUCCESS, paid.get("code").asInt());
+        assertEquals(1, paid.at("/data/payStatus").asInt());
+        assertEquals(1, getJson("/api/bills/" + created.getBillId(), owner1Token)
+                .at("/data/payStatus").asInt());
+        assertTrue(COMPLETED_BOARDING_ORDERS.stream().noneMatch(id -> id == 3003L),
+                "回调抛异常时订单不应被标记为已完成");
     }
 
     private long createItem(String skuCode, String itemName, String unitPrice, int threshold) throws Exception {
