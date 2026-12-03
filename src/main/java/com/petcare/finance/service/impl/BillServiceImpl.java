@@ -3,7 +3,6 @@ package com.petcare.finance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.petcare.boarding.service.BoardingCallbackService;
 import com.petcare.common.constant.BizCode;
 import com.petcare.common.constant.RoleCode;
 import com.petcare.common.exception.BizException;
@@ -21,8 +20,6 @@ import com.petcare.finance.model.vo.BillVO;
 import com.petcare.finance.service.BillFacadeService;
 import com.petcare.finance.service.BillService;
 import com.petcare.user.service.UserFacadeService;
-import org.apache.log4j.Logger;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,8 +32,6 @@ import java.util.List;
 @Service
 public class BillServiceImpl implements BillService, BillFacadeService {
 
-    private static final Logger LOG = Logger.getLogger(BillServiceImpl.class);
-
     private static final int BIZ_TYPE_CLINIC = 1;
     private static final int BIZ_TYPE_BOARDING = 2;
     private static final int PAY_STATUS_UNPAID = 0;
@@ -45,18 +40,18 @@ public class BillServiceImpl implements BillService, BillFacadeService {
     private final BillDetailMapper billDetailMapper;
     private final UserFacadeService userFacadeService;
     /**
-     * 模块 C 的实现合并前可能不存在，使用 ObjectProvider 可选注入，避免启动失败
+     * 寄养账单支付完成后的回调（按方法契约可选绑定，C 合并前也能正常启动）
      */
-    private final ObjectProvider<BoardingCallbackService> boardingCallbackProvider;
+    private final BoardingCompletionNotifier boardingCompletionNotifier;
 
     public BillServiceImpl(BillOrderMapper billOrderMapper,
                            BillDetailMapper billDetailMapper,
                            UserFacadeService userFacadeService,
-                           ObjectProvider<BoardingCallbackService> boardingCallbackProvider) {
+                           BoardingCompletionNotifier boardingCompletionNotifier) {
         this.billOrderMapper = billOrderMapper;
         this.billDetailMapper = billDetailMapper;
         this.userFacadeService = userFacadeService;
-        this.boardingCallbackProvider = boardingCallbackProvider;
+        this.boardingCompletionNotifier = boardingCompletionNotifier;
     }
 
     @Override
@@ -152,13 +147,7 @@ public class BillServiceImpl implements BillService, BillFacadeService {
         }
 
         if (Integer.valueOf(BIZ_TYPE_BOARDING).equals(bill.getBizType())) {
-            BoardingCallbackService callback = boardingCallbackProvider.getIfAvailable();
-            if (callback == null) {
-                LOG.warn("寄养账单#" + billId + " 支付成功，但模块 C 的 BoardingCallbackService 尚未部署，"
-                        + "跳过寄养订单#" + bill.getBizId() + " 完成回调");
-            } else {
-                callback.markOrderCompleted(bill.getBizId());
-            }
+            boardingCompletionNotifier.notifyOrderCompleted(bill.getBizId());
         }
         return getBillDetail(billId, operatorId, currentRole);
     }
