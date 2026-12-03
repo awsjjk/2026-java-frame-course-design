@@ -322,6 +322,29 @@ CREATE TABLE IF NOT EXISTS bill_detail (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账单费用明细表';
 
 -- ============================================================================
+-- 公共审计日志表（Spring AOP @AuditLog 落库）
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS sys_audit_log (
+    log_id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '审计日志主键ID',
+    module         VARCHAR(32)     NOT NULL COMMENT '业务模块: USER/CLINIC/BOARDING/FINANCE/COMMON',
+    action         VARCHAR(128)    NOT NULL COMMENT '操作描述',
+    user_id        BIGINT UNSIGNED NULL COMMENT '操作人用户ID（未登录操作可为空）',
+    username       VARCHAR(64)     NOT NULL DEFAULT '' COMMENT '操作人用户名快照',
+    role_code      VARCHAR(32)     NOT NULL DEFAULT '' COMMENT '操作人角色编码',
+    request_method VARCHAR(16)     NOT NULL DEFAULT '' COMMENT 'HTTP请求方法',
+    request_uri    VARCHAR(255)    NOT NULL DEFAULT '' COMMENT 'HTTP请求路径',
+    status         VARCHAR(16)     NOT NULL COMMENT '执行状态: SUCCESS/FAIL',
+    error_message  VARCHAR(500)    NOT NULL DEFAULT '' COMMENT '失败异常摘要',
+    cost_ms        BIGINT          NOT NULL DEFAULT 0 COMMENT '接口耗时(毫秒)',
+    created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作发生时间',
+    PRIMARY KEY (log_id),
+    KEY idx_module_status (module, status),
+    KEY idx_user_time (user_id, created_at),
+    KEY idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统操作审计日志表';
+
+-- ============================================================================
 -- 必选初始化种子数据（冻结固定 role_id 1~4）
 -- ============================================================================
 INSERT INTO sys_role (role_id, role_code, role_name, description) VALUES
