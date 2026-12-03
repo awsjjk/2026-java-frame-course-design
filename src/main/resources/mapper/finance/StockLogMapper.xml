@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.finance.mapper.StockLogMapper">
+
+    <select id="selectLogPage" resultType="com.petcare.finance.model.vo.StockLogVO">
+        SELECT l.log_id,
+               l.item_id,
+               i.item_name,
+               l.change_type,
+               l.change_qty,
+               l.before_qty,
+               l.after_qty,
+               l.ref_biz_type,
+               l.ref_biz_id,
+               l.operator_id,
+               u.real_name AS operator_name,
+               l.remark,
+               l.created_at
+        FROM stock_log l
+        INNER JOIN inventory_item i ON l.item_id = i.item_id
+        LEFT JOIN sys_user u ON l.operator_id = u.user_id
+        <where>
+            <if test="itemId != null">
+                AND l.item_id = #{itemId}
+            </if>
+            <if test="changeType != null">
+                AND l.change_type = #{changeType}
+            </if>
+            <if test="start != null">
+                AND l.created_at &gt;= #{start}
+            </if>
+            <if test="end != null">
+                AND l.created_at &lt; #{end}
+            </if>
+        </where>
+        ORDER BY l.log_id DESC
+    </select>
+
+</mapper>
