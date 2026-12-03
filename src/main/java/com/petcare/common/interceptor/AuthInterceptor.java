@@ -1,19 +1,23 @@
 package com.petcare.common.interceptor;
 
-import com.petcare.common.annotation.RequireRole;
 import com.petcare.common.constant.BizCode;
 import com.petcare.common.context.UserContext;
 import com.petcare.common.exception.BizException;
 import com.petcare.common.util.JwtUtil;
+import com.petcare.common.util.TokenBlacklist;
 import io.jsonwebtoken.Claims;
 import org.springframework.stereotype.Component;
-import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.util.Arrays;
 
+/**
+ * JWT 认证拦截器。
+ * <p>
+ * 负责解析请求头中的 Bearer Token、校验是否已退出登录（黑名单），并将当前用户信息写入 {@link UserContext}。
+ * 接口级的细粒度角色权限校验由 Spring AOP 切面 {@link com.petcare.common.aop.RequireRoleAspect} 统一负责。
+ */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
 
@@ -29,6 +33,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             throw new BizException(BizCode.UNAUTHORIZED, "未登录或 Token 已过期");
         }
         String token = authHeader.substring(BEARER_PREFIX.length()).trim();
+        if (TokenBlacklist.isBlacklisted(token)) {
+            throw new BizException(BizCode.UNAUTHORIZED, "登录已退出，请重新登录");
+        }
         Claims claims;
         try {
             claims = JwtUtil.parseClaims(token);
@@ -44,20 +51,6 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
 
         UserContext.set(new UserContext.LoginUser(userIdNum.longValue(), username, roleCode));
-
-        if (handler instanceof HandlerMethod) {
-            HandlerMethod hm = (HandlerMethod) handler;
-            RequireRole requireRole = hm.getMethodAnnotation(RequireRole.class);
-            if (requireRole == null) {
-                requireRole = hm.getBeanType().getAnnotation(RequireRole.class);
-            }
-            if (requireRole != null) {
-                boolean allowed = Arrays.asList(requireRole.value()).contains(roleCode);
-                if (!allowed) {
-                    throw new BizException(BizCode.FORBIDDEN, "无权限访问该接口");
-                }
-            }
-        }
         return true;
     }
 

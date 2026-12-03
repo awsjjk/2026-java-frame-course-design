@@ -7,6 +7,7 @@ import com.petcare.common.constant.RoleCode;
 import com.petcare.common.exception.BizException;
 import com.petcare.common.util.JwtUtil;
 import com.petcare.common.util.PasswordUtil;
+import com.petcare.common.util.TokenBlacklist;
 import com.petcare.config.SpringConfig;
 import com.petcare.config.SpringMvcConfig;
 import com.petcare.user.mapper.SysUserMapper;
@@ -59,6 +60,7 @@ class ModuleAIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        TokenBlacklist.clear();
         this.mockMvc = MockMvcBuilders.webAppContextSetup(wac).build();
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("sql/schema-h2.sql"));
@@ -247,6 +249,52 @@ class ModuleAIntegrationTest {
         UserSimpleVO vo = userFacadeService.getUserSimpleById(owner1Id);
         assertNotNull(vo);
         assertEquals("pet_owner1", vo.getUsername());
+    }
+
+    @Test
+    void logoutRoleAssignmentAopAndAuditLogQuery() throws Exception {
+        // 1. Register and login owner, then logout -> old token becomes invalid
+        String ownerToken = registerAndLogin("logout_user", "13900000201", "退出测试用户");
+        JsonNode meBefore = getJson("/api/auth/me", ownerToken);
+        assertEquals(BizCode.SUCCESS, meBefore.get("code").asInt());
+        long userId = meBefore.at("/data/userId").asLong();
+
+        JsonNode logoutRes = postJson("/api/auth/logout", "{}", ownerToken);
+        assertEquals(BizCode.SUCCESS, logoutRes.get("code").asInt());
+
+        JsonNode meAfter = getJson("/api/auth/me", ownerToken);
+        assertEquals(BizCode.UNAUTHORIZED, meAfter.get("code").asInt());
+
+        // 2. Non-admin cannot list roles, assign roles, or query audit logs (AOP @RequireRole -> 10003)
+        String freshOwnerToken = login("logout_user", "123456");
+        assertEquals(BizCode.FORBIDDEN, getJson("/api/users/roles", freshOwnerToken).get("code").asInt());
+        assertEquals(BizCode.FORBIDDEN, getJson("/api/audit-logs", freshOwnerToken).get("code").asInt());
+        String roleBody = objectMapper.writeValueAsString(Map.of("roleId", 2, "specialty", "骨科"));
+        assertEquals(BizCode.FORBIDDEN, putJson("/api/users/" + userId + "/role", roleBody, freshOwnerToken).get("code").asInt());
+
+        // 3. Admin lists roles & promotes user to DOCTOR
+        JsonNode rolesRes = getJson("/api/users/roles", adminToken);
+        assertEquals(BizCode.SUCCESS, rolesRes.get("code").asInt());
+        assertEquals(4, rolesRes.get("data").size());
+
+        JsonNode promoteRes = putJson("/api/users/" + userId + "/role", roleBody, adminToken);
+        assertEquals(BizCode.SUCCESS, promoteRes.get("code").asInt());
+        assertEquals(RoleCode.DOCTOR, promoteRes.at("/data/roleCode").asText());
+        assertEquals("骨科", promoteRes.at("/data/specialty").asText());
+
+        // Admin cannot downgrade self
+        String selfDowngrade = objectMapper.writeValueAsString(Map.of("roleId", 4));
+        JsonNode selfRes = putJson("/api/users/" + adminId + "/role", selfDowngrade, adminToken);
+        assertEquals(BizCode.PARAM_ERROR, selfRes.get("code").asInt());
+
+        // 4. Admin queries persisted sys_audit_log records (includes SUCCESS & FAIL)
+        JsonNode auditSuccess = getJson("/api/audit-logs?module=USER&status=SUCCESS&pageNum=1&pageSize=20", adminToken);
+        assertEquals(BizCode.SUCCESS, auditSuccess.get("code").asInt());
+        assertTrue(auditSuccess.at("/data/total").asInt() >= 3);
+
+        JsonNode auditFail = getJson("/api/audit-logs?module=USER&status=FAIL&pageNum=1&pageSize=20", adminToken);
+        assertEquals(BizCode.SUCCESS, auditFail.get("code").asInt());
+        assertTrue(auditFail.at("/data/total").asInt() >= 1);
     }
 
     private String registerAndLogin(String username, String phone, String realName) throws Exception {
