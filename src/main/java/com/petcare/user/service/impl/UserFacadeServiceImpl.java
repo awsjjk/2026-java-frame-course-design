@@ -11,6 +11,9 @@ import com.petcare.user.model.vo.UserSimpleVO;
 import com.petcare.user.service.UserFacadeService;
 import org.springframework.stereotype.Service;
 
+/**
+ * 跨模块用户与宠物基础校验门面服务实现类。
+ */
 @Service
 public class UserFacadeServiceImpl implements UserFacadeService {
 
@@ -22,6 +25,9 @@ public class UserFacadeServiceImpl implements UserFacadeService {
         this.petProfileMapper = petProfileMapper;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public UserSimpleVO getUserSimpleById(Long userId) {
         if (userId == null) {
@@ -30,6 +36,9 @@ public class UserFacadeServiceImpl implements UserFacadeService {
         return sysUserMapper.selectUserSimpleById(userId);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PetSimpleVO verifyPetOwnership(Long petId, Long ownerId) {
         if (petId == null || ownerId == null) {
@@ -42,6 +51,9 @@ public class UserFacadeServiceImpl implements UserFacadeService {
         return pet;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void verifyActiveDoctor(Long doctorId) {
         if (doctorId == null) {

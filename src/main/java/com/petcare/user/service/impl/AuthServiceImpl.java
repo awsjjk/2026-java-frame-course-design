@@ -7,6 +7,7 @@ import com.petcare.common.constant.StatusConstants;
 import com.petcare.common.exception.BizException;
 import com.petcare.common.util.JwtUtil;
 import com.petcare.common.util.PasswordUtil;
+import com.petcare.common.util.TokenBlacklist;
 import com.petcare.user.mapper.SysUserMapper;
 import com.petcare.user.model.dto.LoginDTO;
 import com.petcare.user.model.dto.RegisterDTO;
@@ -14,9 +15,13 @@ import com.petcare.user.model.entity.SysUser;
 import com.petcare.user.model.vo.LoginVO;
 import com.petcare.user.model.vo.UserSimpleVO;
 import com.petcare.user.service.AuthService;
+import io.jsonwebtoken.Claims;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 用户认证服务实现类。
+ */
 @Service
 public class AuthServiceImpl implements AuthService {
 
@@ -26,6 +31,9 @@ public class AuthServiceImpl implements AuthService {
         this.sysUserMapper = sysUserMapper;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public UserSimpleVO register(RegisterDTO dto) {
@@ -51,6 +59,9 @@ public class AuthServiceImpl implements AuthService {
         return sysUserMapper.selectUserSimpleById(user.getUserId());
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public LoginVO login(LoginDTO dto) {
         SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
@@ -67,6 +78,25 @@ public class AuthServiceImpl implements AuthService {
         return new LoginVO(token, vo);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void logout(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        try {
+            Claims claims = JwtUtil.parseClaims(token);
+            TokenBlacklist.add(token, claims.getExpiration());
+        } catch (Exception ignored) {
+            // Token 已过期或格式异常时无需重复拉黑，保持退出操作幂等
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public UserSimpleVO me(Long userId) {
         UserSimpleVO vo = sysUserMapper.selectUserSimpleById(userId);

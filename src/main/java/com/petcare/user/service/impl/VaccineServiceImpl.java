@@ -21,6 +21,9 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+/**
+ * 宠物免疫与驱虫记录服务实现类。
+ */
 @Service
 public class VaccineServiceImpl implements VaccineService {
 
@@ -34,6 +37,9 @@ public class VaccineServiceImpl implements VaccineService {
         this.petProfileMapper = petProfileMapper;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public VaccineRecordVO createVaccine(VaccineCreateDTO dto, Long operatorId) {
@@ -63,6 +69,9 @@ public class VaccineServiceImpl implements VaccineService {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PageResult<VaccineRecordVO> listVaccines(Long petId, long pageNum, long pageSize, Long currentUserId, String currentRole) {
         Long ownerFilter = RoleCode.OWNER.equals(currentRole) ? currentUserId : null;
@@ -81,6 +90,9 @@ public class VaccineServiceImpl implements VaccineService {
         return PageResult.of(res);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PageResult<VaccineRecordVO> listAlerts(long pageNum, long pageSize, Long currentUserId, String currentRole) {
         Long ownerFilter = RoleCode.OWNER.equals(currentRole) ? currentUserId : null;

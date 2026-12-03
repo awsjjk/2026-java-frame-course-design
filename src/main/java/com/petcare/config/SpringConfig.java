@@ -27,7 +27,7 @@ import javax.sql.DataSource;
         "com.petcare.clinic.service",
         "com.petcare.boarding.service",
         "com.petcare.finance.service",
-        "com.petcare.common"
+        "com.petcare.common.service"
 })
 @MapperScan("com.petcare.*.mapper")
 @EnableTransactionManagement(proxyTargetClass = true)

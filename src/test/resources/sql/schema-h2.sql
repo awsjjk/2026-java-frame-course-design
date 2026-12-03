@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS sys_audit_log;
 DROP TABLE IF EXISTS pet_vaccine_record;
 DROP TABLE IF EXISTS pet_profile;
 DROP TABLE IF EXISTS sys_user;
@@ -59,6 +60,21 @@ CREATE TABLE pet_vaccine_record (
     updated_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_vaccine_pet FOREIGN KEY (pet_id) REFERENCES pet_profile (pet_id),
     CONSTRAINT fk_vaccine_operator FOREIGN KEY (operator_id) REFERENCES sys_user (user_id)
+);
+
+CREATE TABLE sys_audit_log (
+    log_id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+    module         VARCHAR(32)  NOT NULL,
+    action         VARCHAR(128) NOT NULL,
+    user_id        BIGINT       NULL,
+    username       VARCHAR(64)  NOT NULL DEFAULT '',
+    role_code      VARCHAR(32)  NOT NULL DEFAULT '',
+    request_method VARCHAR(16)  NOT NULL DEFAULT '',
+    request_uri    VARCHAR(255) NOT NULL DEFAULT '',
+    status         VARCHAR(16)  NOT NULL,
+    error_message  VARCHAR(500) NOT NULL DEFAULT '',
+    cost_ms        BIGINT       NOT NULL DEFAULT 0,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 INSERT INTO sys_role (role_id, role_code, role_name, description) VALUES
