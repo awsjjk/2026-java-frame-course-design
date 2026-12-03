@@ -7,6 +7,7 @@ import com.petcare.common.context.UserContext;
 import com.petcare.common.result.PageResult;
 import com.petcare.common.result.Result;
 import com.petcare.user.model.dto.StaffCreateDTO;
+import com.petcare.user.model.dto.UserBatchStatusDTO;
 import com.petcare.user.model.dto.UserRoleUpdateDTO;
 import com.petcare.user.model.dto.UserStatusDTO;
 import com.petcare.user.model.entity.SysRole;
@@ -68,9 +69,11 @@ public class UserController {
             @RequestParam(required = false) String roleCode,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortOrder,
             @RequestParam(defaultValue = "1") long pageNum,
             @RequestParam(defaultValue = "10") long pageSize) {
-        return Result.success(userService.listUsers(roleCode, keyword, status, pageNum, pageSize));
+        return Result.success(userService.listUsers(roleCode, keyword, status, sortBy, sortOrder, pageNum, pageSize));
     }
 
     /**
@@ -108,6 +111,19 @@ public class UserController {
                                      @Validated @RequestBody UserStatusDTO dto) {
         userService.updateUserStatus(userId, dto.getStatus());
         return Result.success();
+    }
+
+    /**
+     * 管理员批量启用或禁用用户账号接口。
+     *
+     * @param dto 批量状态修改参数
+     * @return 实际更新的账号数量
+     */
+    @RequireRole({RoleCode.ADMIN})
+    @AuditLog(module = "USER", action = "批量修改用户账号状态")
+    @PutMapping("/batch-status")
+    public Result<Integer> batchUpdateStatus(@Validated @RequestBody UserBatchStatusDTO dto) {
+        return Result.success(userService.batchUpdateUserStatus(dto, UserContext.getUserId()));
     }
 
     /**

@@ -2,6 +2,7 @@ package com.petcare.user.service;
 
 import com.petcare.common.result.PageResult;
 import com.petcare.user.model.dto.StaffCreateDTO;
+import com.petcare.user.model.dto.UserBatchStatusDTO;
 import com.petcare.user.model.dto.UserRoleUpdateDTO;
 import com.petcare.user.model.entity.SysRole;
 import com.petcare.user.model.vo.UserSimpleVO;
@@ -24,16 +25,19 @@ public interface UserService {
     UserSimpleVO createStaff(StaffCreateDTO dto);
 
     /**
-     * 按角色编码、关键词与状态分页检索系统用户。
+     * 按角色编码、关键词、状态与多维排序分页检索系统用户。
      *
-     * @param roleCode 角色编码（可选）
-     * @param keyword  模糊搜索关键词，匹配用户名/姓名/手机号（可选）
-     * @param status   账号状态：0禁用 1正常（可选）
-     * @param pageNum  当前页码
-     * @param pageSize 每页条数
+     * @param roleCode  角色编码（可选）
+     * @param keyword   模糊搜索关键词，匹配用户名/姓名/手机号（可选）
+     * @param status    账号状态：0禁用 1正常（可选）
+     * @param sortBy    排序字段（user_id / created_at / status，可选）
+     * @param sortOrder 排序方向（asc / desc，可选）
+     * @param pageNum   当前页码
+     * @param pageSize  每页条数
      * @return 用户分页结果
      */
-    PageResult<UserSimpleVO> listUsers(String roleCode, String keyword, Integer status, long pageNum, long pageSize);
+    PageResult<UserSimpleVO> listUsers(String roleCode, String keyword, Integer status,
+                                       String sortBy, String sortOrder, long pageNum, long pageSize);
 
     /**
      * 查询所有处于正常状态的执业兽医列表。
@@ -56,6 +60,15 @@ public interface UserService {
      * @param status 目标状态（0禁用 1正常）
      */
     void updateUserStatus(Long userId, Integer status);
+
+    /**
+     * 管理员批量启用或禁用用户账号（禁止禁用当前登录管理员自身）。
+     *
+     * @param dto        批量状态更新参数
+     * @param operatorId 当前操作管理员 ID
+     * @return 实际更新的记录数
+     */
+    int batchUpdateUserStatus(UserBatchStatusDTO dto, Long operatorId);
 
     /**
      * 管理员为指定用户重新分配角色，并可同步更新医生擅长科室。

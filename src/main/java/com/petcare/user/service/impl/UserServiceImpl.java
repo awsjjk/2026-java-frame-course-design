@@ -12,6 +12,7 @@ import com.petcare.common.util.PasswordUtil;
 import com.petcare.user.mapper.SysRoleMapper;
 import com.petcare.user.mapper.SysUserMapper;
 import com.petcare.user.model.dto.StaffCreateDTO;
+import com.petcare.user.model.dto.UserBatchStatusDTO;
 import com.petcare.user.model.dto.UserRoleUpdateDTO;
 import com.petcare.user.model.entity.SysRole;
 import com.petcare.user.model.entity.SysUser;
@@ -73,9 +74,11 @@ public class UserServiceImpl implements UserService {
      * {@inheritDoc}
      */
     @Override
-    public PageResult<UserSimpleVO> listUsers(String roleCode, String keyword, Integer status, long pageNum, long pageSize) {
+    public PageResult<UserSimpleVO> listUsers(String roleCode, String keyword, Integer status,
+                                              String sortBy, String sortOrder, long pageNum, long pageSize) {
+        String safeSortOrder = "asc".equalsIgnoreCase(sortOrder) ? "asc" : "desc";
         Page<UserSimpleVO> page = new Page<>(pageNum, pageSize);
-        IPage<UserSimpleVO> result = sysUserMapper.selectUserPage(page, roleCode, keyword, status);
+        IPage<UserSimpleVO> result = sysUserMapper.selectUserPage(page, roleCode, keyword, status, sortBy, safeSortOrder);
         return PageResult.of(result);
     }
 
@@ -109,6 +112,20 @@ public class UserServiceImpl implements UserService {
         update.setUserId(userId);
         update.setStatus(status);
         sysUserMapper.updateById(update);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int batchUpdateUserStatus(UserBatchStatusDTO dto, Long operatorId) {
+        if (StatusConstants.USER_DISABLED == dto.getStatus()
+                && operatorId != null
+                && dto.getUserIds().contains(operatorId)) {
+            throw new BizException(BizCode.PARAM_ERROR, "不能批量禁用当前登录管理员自身账号");
+        }
+        return sysUserMapper.batchUpdateStatus(dto.getUserIds(), dto.getStatus());
     }
 
     /**

@@ -297,6 +297,64 @@ class ModuleAIntegrationTest {
         assertTrue(auditFail.at("/data/total").asInt() >= 1);
     }
 
+    @Test
+    void adminDashboardBatchOpsAndMultiSort() throws Exception {
+        String owner1Token = registerAndLogin("batch_owner1", "13900000301", "批量宠主1");
+        String owner2Token = registerAndLogin("batch_owner2", "13900000302", "批量宠主2");
+        long owner1Id = getJson("/api/auth/me", owner1Token).at("/data/userId").asLong();
+        long owner2Id = getJson("/api/auth/me", owner2Token).at("/data/userId").asLong();
+
+        // Non-admin cannot access admin dashboard or batch ops -> 10003
+        assertEquals(BizCode.FORBIDDEN, getJson("/api/admin/dashboard", owner1Token).get("code").asInt());
+
+        // Create two pets with different species & weights
+        long catId = postJson("/api/pets", objectMapper.writeValueAsString(Map.of(
+                "petName", "团子", "species", "猫", "breed", "美短", "weightKg", 3.50
+        )), owner1Token).at("/data/petId").asLong();
+        long dogId = postJson("/api/pets", objectMapper.writeValueAsString(Map.of(
+                "petName", "大黄", "species", "狗", "breed", "金毛", "weightKg", 25.00
+        )), owner2Token).at("/data/petId").asLong();
+
+        // Multi-sort & species filter on pets
+        JsonNode sortedPets = getJson("/api/pets?sortBy=weight_kg&sortOrder=desc&pageNum=1&pageSize=10", adminToken);
+        assertEquals(BizCode.SUCCESS, sortedPets.get("code").asInt());
+        assertEquals("大黄", sortedPets.at("/data/list/0/petName").asText());
+
+        JsonNode catsOnly = getJson("/api/pets?species=猫&pageNum=1&pageSize=10", adminToken);
+        assertEquals(1, catsOnly.at("/data/total").asInt());
+
+        // Admin dashboard overview
+        JsonNode dash = getJson("/api/admin/dashboard", adminToken);
+        assertEquals(BizCode.SUCCESS, dash.get("code").asInt());
+        assertEquals(3, dash.at("/data/totalUsers").asInt());
+        assertEquals(2, dash.at("/data/totalPets").asInt());
+        assertEquals(1, dash.at("/data/speciesCounts/猫").asInt());
+        assertEquals(1, dash.at("/data/speciesCounts/狗").asInt());
+
+        // Batch disable users: self-disable guard -> 10001
+        String selfBatch = objectMapper.writeValueAsString(Map.of("userIds", java.util.List.of(adminId, owner1Id), "status", 0));
+        assertEquals(BizCode.PARAM_ERROR, putJson("/api/users/batch-status", selfBatch, adminToken).get("code").asInt());
+
+        // Batch disable owner1 & owner2 -> 200
+        String validBatch = objectMapper.writeValueAsString(Map.of("userIds", java.util.List.of(owner1Id, owner2Id), "status", 0));
+        JsonNode batchRes = putJson("/api/users/batch-status", validBatch, adminToken);
+        assertEquals(BizCode.SUCCESS, batchRes.get("code").asInt());
+        assertEquals(2, batchRes.get("data").asInt());
+
+        // Batch logical delete pets via MP @TableLogic
+        String delBatchBody = objectMapper.writeValueAsString(Map.of("petIds", java.util.List.of(catId, dogId)));
+        var delReq = delete("/api/pets/batch")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(delBatchBody)
+                .header("Authorization", "Bearer " + adminToken);
+        JsonNode delBatchRes = objectMapper.readTree(
+                mockMvc.perform(delReq).andExpect(status().isOk()).andReturn()
+                        .getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertEquals(BizCode.SUCCESS, delBatchRes.get("code").asInt());
+        assertEquals(2, delBatchRes.get("data").asInt());
+        assertEquals(0, getJson("/api/pets", adminToken).at("/data/total").asInt());
+    }
+
     private String registerAndLogin(String username, String phone, String realName) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of(
                 "username", username,
