@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 
+/**
+ * 宠物档案管理服务实现类。
+ */
 @Service
 public class PetServiceImpl implements PetService {
 
@@ -30,6 +33,9 @@ public class PetServiceImpl implements PetService {
         this.sysUserMapper = sysUserMapper;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PetSimpleVO createPet(PetSaveDTO dto, Long currentUserId, String currentRole) {
@@ -51,6 +57,9 @@ public class PetServiceImpl implements PetService {
         return petProfileMapper.selectPetSimpleById(pet.getPetId());
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PageResult<PetSimpleVO> listPets(String keyword, long pageNum, long pageSize, Long currentUserId, String currentRole) {
         Long ownerFilter = RoleCode.OWNER.equals(currentRole) ? currentUserId : null;
@@ -59,6 +68,9 @@ public class PetServiceImpl implements PetService {
         return PageResult.of(result);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PetSimpleVO updatePet(Long petId, PetSaveDTO dto, Long currentUserId, String currentRole) {
@@ -68,6 +80,9 @@ public class PetServiceImpl implements PetService {
         return petProfileMapper.selectPetSimpleById(petId);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deletePet(Long petId, Long currentUserId, String currentRole) {
@@ -78,6 +93,9 @@ public class PetServiceImpl implements PetService {
         petProfileMapper.updateById(update);
     }
 
+    /**
+     * 校验宠物档案存在且未被删除，若当前用户为宠主则额外校验归属关系。
+     */
     private PetProfile requireAccessiblePet(Long petId, Long currentUserId, String currentRole) {
         PetProfile pet = petProfileMapper.selectById(petId);
         if (pet == null || !Integer.valueOf(StatusConstants.NOT_DELETED).equals(pet.getIsDeleted())) {
