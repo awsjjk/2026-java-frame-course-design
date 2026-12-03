@@ -51,3 +51,9 @@ FinanceServiceAdapter 位于 B 的 service 包，实现 ClinicFinancePort，调�
 核对 D 作者 nineo 的实现提交 7419ea8、修正提交 24856ba，以及 nineone0810-code 合并到 main 的 30278f8。接口与字段映射遵循 docs/MODULE-D.md，不改 D 的文件。
 
 新增联调覆盖：上架药品正常开方；库存不足、药品下架、不存在时回滚；账单冲突时已扣库存与病历回滚；空处方仍计诊疗费；从 B 的 HTTP 接口提交病历，随后通过 D 的原有账单接口查询及支付。全部为 H2/MySQL 兼容模式自动化测试，真实 MySQL/Tomcat 环境仍需演示验收。
+
+## B 模块审查修复
+
+排班和预约列表改为 DoctorScheduleVO / ClinicAppointmentVO，时间字段使用 LocalDate/LocalDateTime，复用全局既有序列化器，确保日期与时间字符串格式一致。库存适配器防御 null 快照，由 B 服务转换成 BizCode.CONFLICT 并回滚；不再使用未注册的 30006，不改公共 BizCode。业务错误码与角色复用公共常量，挂号单号复用 OrderNoUtil。处方禁止同一 itemId 重复添加，医生应合并数量；校验发生在保存病历、扣库和生单之前。医嘱、用法用量统一 trim。B 的 Java 代码使用 Google Java Format 整理，移除联调测试无用探针与导入，叫号 HTTP 请求增加成功断言。
+
+验收方式：当前分支自动化测试；另从最新 origin/main 导出隔离副本，只覆盖 B 模块后运行全部模块测试。隔离副本中的 A/C/D 与公共文件保持原样。此验证使用 Spring WebApplicationContext、MockMvc 和 H2，不代表已经在真实 MySQL/Tomcat 上启动部署。

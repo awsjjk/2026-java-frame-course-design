@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.petcare.clinic.mapper.ClinicQueryMapper">
-  <select id="schedules" resultType="java.util.LinkedHashMap">
+  <select id="schedules" resultType="com.petcare.clinic.model.vo.DoctorScheduleVO">
     SELECT s.schedule_id AS "scheduleId",s.doctor_id AS "doctorId",u.real_name AS "doctorName",
       s.work_date AS "workDate",s.time_slot AS "timeSlot",s.consult_fee AS "consultFee",
       s.total_quota AS "totalQuota",s.remaining_quota AS "remainingQuota",s.status AS "status"
@@ -13,7 +13,7 @@
       <if test="onlyAvailable">AND s.status=1 AND s.remaining_quota&gt;0 AND s.work_date&gt;=CURRENT_DATE AND u.status=1</if>
     </where> ORDER BY s.work_date,s.time_slot,s.schedule_id
   </select>
-  <select id="appointments" resultType="java.util.LinkedHashMap">
+  <select id="appointments" resultType="com.petcare.clinic.model.vo.ClinicAppointmentVO">
     SELECT a.appt_id AS "apptId",a.appt_no AS "apptNo",a.schedule_id AS "scheduleId",
       a.pet_id AS "petId",p.pet_name AS "petName",a.owner_id AS "ownerId",o.real_name AS "ownerName",
       s.doctor_id AS "doctorId",d.real_name AS "doctorName",s.work_date AS "workDate",s.time_slot AS "timeSlot",
