@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.petcare.common.constant.BizCode;
 import com.petcare.common.constant.RoleCode;
 import com.petcare.common.exception.BizException;
+import com.petcare.boarding.service.BoardingCallbackService;
 import com.petcare.common.util.JwtUtil;
 import com.petcare.config.SpringConfig;
 import com.petcare.config.SpringMvcConfig;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -61,16 +63,18 @@ class ModuleDIntegrationTest {
     @Configuration
     static class StubConfig {
         /**
-         * 模拟成员 C 的实现：方法名与 DESIGN 5 的回调契约一致，
-         * 用于验证模块 D 支付寄养账单后会触发订单完成回调。
+         * 记录型回调桩：与成员 C 的实现同为 BoardingCallbackService，
+         * 用 @Primary 覆盖真实实现，便于断言回调参数而不依赖寄养库表。
          */
         @Bean
+        @Primary
         BoardingCallbackStub boardingCallbackStub() {
             return new BoardingCallbackStub();
         }
     }
 
-    public static class BoardingCallbackStub {
+    public static class BoardingCallbackStub implements BoardingCallbackService {
+        @Override
         public void markOrderCompleted(Long boardingOrderId) {
             COMPLETED_BOARDING_ORDERS.add(boardingOrderId);
         }

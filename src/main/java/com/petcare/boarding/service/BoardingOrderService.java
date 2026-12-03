@@ -5,7 +5,11 @@ import com.petcare.boarding.model.dto.BoardingCheckOutDTO;
 import com.petcare.boarding.model.dto.BoardingOrderCreateDTO;
 import com.petcare.boarding.model.vo.BoardingOrderVO;
 
-public interface BoardingOrderService {
+/**
+ * 寄养订单用例接口。支付成功回调 {@link #markOrderCompleted(Long)} 继承自
+ * {@link BoardingCallbackService}，与模块D 的跨模块契约保持一致。
+ */
+public interface BoardingOrderService extends BoardingCallbackService {
 
     BoardingOrderVO createOrder(BoardingOrderCreateDTO req);
 
@@ -18,9 +22,4 @@ public interface BoardingOrderService {
     BoardingOrderVO checkIn(Long orderId);
 
     BoardingOrderVO checkOut(Long orderId, BoardingCheckOutDTO req);
-
-    /**
-     * 账单支付完成回调入口，由模块D 在账单结清后调用。
-     */
-    void markOrderCompleted(Long orderId);
 }

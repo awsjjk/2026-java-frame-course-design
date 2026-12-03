@@ -63,6 +63,8 @@ class ModuleCIntegrationTest {
         try (Connection connection = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("sql/schema-h2.sql"));
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("boarding/schema-c.sql"));
+            // 退房会调用模块D统一生单，需要账单相关表
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("sql/schema-h2-finance.sql"));
         }
         for (int i = 1; i <= 6; i++) {
             int roleId = i == 1 ? 1 : (i == 2 || i == 5) ? 3 : i == 3 ? 2 : 4;
