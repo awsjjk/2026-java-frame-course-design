@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.boarding.mapper.BoardingCageMapper">
+
+    <sql id="cageColumns">
+        c.cage_id, c.cage_code, c.room_type, c.suitable_species,
+        c.daily_price, c.status, c.description, c.created_at
+    </sql>
+
+    <select id="selectForUpdate" resultType="com.petcare.boarding.model.entity.BoardingCage">
+        SELECT * FROM boarding_cage
+        WHERE cage_id = #{cageId} AND is_deleted = 0
+        FOR UPDATE
+    </select>
+
+    <select id="selectCageVoById" resultType="com.petcare.boarding.model.vo.CageVO">
+        SELECT <include refid="cageColumns"/>
+        FROM boarding_cage c
+        WHERE c.cage_id = #{cageId} AND c.is_deleted = 0
+    </select>
+
+    <select id="selectAvailable" resultType="com.petcare.boarding.model.vo.CageVO">
+        SELECT <include refid="cageColumns"/>
+        FROM boarding_cage c
+        WHERE c.is_deleted = 0
+          AND c.status = 1
+        <if test="roomType != null">
+            AND c.room_type = #{roomType}
+        </if>
+        <if test="checkInDate != null and checkOutDate != null">
+            AND NOT EXISTS (
+                SELECT 1 FROM boarding_order o
+                WHERE o.cage_id = c.cage_id
+                  AND o.status IN (0, 1)
+                  AND o.check_in_date &lt; #{checkOutDate}
+                  AND o.check_out_date &gt; #{checkInDate}
+            )
+        </if>
+        ORDER BY c.room_type ASC, c.cage_code ASC
+    </select>
+
+    <select id="countDateConflict" resultType="int">
+        SELECT COUNT(1) FROM boarding_order
+        WHERE cage_id = #{cageId}
+          AND status IN (0, 1)
+          AND check_in_date &lt; #{checkOutDate}
+          AND check_out_date &gt; #{checkInDate}
+    </select>
+
+</mapper>
