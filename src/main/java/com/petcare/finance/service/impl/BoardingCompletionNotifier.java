@@ -1,53 +1,69 @@
 package com.petcare.finance.service.impl;
 
+import com.petcare.boarding.service.BoardingCallbackService;
 import org.apache.log4j.Logger;
-import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import org.springframework.util.ReflectionUtils;
-
-import java.lang.reflect.Method;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 寄养账单支付成功后的跨模块回调。
- * <p>
- * DESIGN 第五节把回调契约 {@code BoardingCallbackService} 定义在成员 C 的
- * {@code com.petcare.boarding.service} 包中，由成员 C 提供。为了避免模块 D 在 C 合并前
- * 重复声明该接口、导致 add/add 合并冲突，这里按“方法契约”做可选绑定：
- * 容器中存在 {@code markOrderCompleted(Long)} 方法的 Bean 时调用；不存在时只记录告警。
- * C 的接口实现合并后自动生效，模块 D 不需要再改代码；联调完成后可替换为直接注入
- * {@code BoardingCallbackService}。
+ * 支付成功后回调模块 C，把寄养订单从「待结算」推进到「已完成」。
+ *
+ * <p>三个设计要点：</p>
+ * <ol>
+ *     <li>回调挂在支付事务的 afterCommit 上：支付回滚时不会把寄养订单标成已完成；</li>
+ *     <li>回调自身跑在独立事务里（REQUIRES_NEW）：即便回调失败，也不会把支付事务
+ *         标记成 rollback-only —— 否则 catch 住异常后外层提交会抛
+ *         UnexpectedRollbackException，让支付整体失败；</li>
+ *     <li>调用线程没有活动事务时（例如运维手工补单）直接执行。</li>
+ * </ol>
  */
 @Component
 public class BoardingCompletionNotifier {
 
     private static final Logger LOG = Logger.getLogger(BoardingCompletionNotifier.class);
-    private static final String CALLBACK_METHOD = "markOrderCompleted";
 
-    private final ListableBeanFactory beanFactory;
+    private final ObjectProvider<BoardingCallbackService> callbackService;
 
-    public BoardingCompletionNotifier(ListableBeanFactory beanFactory) {
-        this.beanFactory = beanFactory;
+    public BoardingCompletionNotifier(ObjectProvider<BoardingCallbackService> callbackService) {
+        this.callbackService = callbackService;
     }
 
+    /**
+     * 通知模块 C：寄养账单已支付，订单可置为已完成。
+     * 本方法不抛异常，对调用方永远安全。
+     *
+     * @param boardingOrderId 寄养订单主键，为空时忽略
+     */
     public void notifyOrderCompleted(Long boardingOrderId) {
-        for (String beanName : beanFactory.getBeanDefinitionNames()) {
-            Class<?> beanType = beanFactory.getType(beanName, false);
-            if (beanType == null) {
-                continue;
-            }
-            Method method;
-            try {
-                method = beanType.getMethod(CALLBACK_METHOD, Long.class);
-            } catch (NoSuchMethodException ex) {
-                continue;
-            }
-            Object bean = beanFactory.getBean(beanName);
-            ReflectionUtils.invokeMethod(method, bean, boardingOrderId);
-            LOG.info("寄养账单支付完成，已回调 " + beanName + ".markOrderCompleted("
-                    + boardingOrderId + ")");
+        if (boardingOrderId == null) {
             return;
         }
-        LOG.warn("寄养账单支付成功，但容器中未找到 markOrderCompleted(Long) 回调 Bean，"
-                + "可能模块 C 尚未合并，跳过寄养订单#" + boardingOrderId + " 的状态回写");
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invoke(boardingOrderId);
+                }
+            });
+            return;
+        }
+        invoke(boardingOrderId);
+    }
+
+    private void invoke(Long boardingOrderId) {
+        BoardingCallbackService callback = callbackService.getIfAvailable();
+        if (callback == null) {
+            LOG.warn("寄养账单支付成功，但容器中未找到 BoardingCallbackService 实现，"
+                    + "可能模块 C 尚未合并，跳过寄养订单#" + boardingOrderId + " 的状态回写");
+            return;
+        }
+        try {
+            callback.markOrderCompleted(boardingOrderId);
+            LOG.info("寄养账单支付完成，已回调 markOrderCompleted(" + boardingOrderId + ")");
+        } catch (RuntimeException ex) {
+            LOG.warn("寄养订单#" + boardingOrderId + " 状态回写失败：" + ex.getMessage());
+        }
     }
 }

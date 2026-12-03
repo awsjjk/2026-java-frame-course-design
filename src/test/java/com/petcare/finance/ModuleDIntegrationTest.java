@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.petcare.common.constant.BizCode;
 import com.petcare.common.constant.RoleCode;
 import com.petcare.common.exception.BizException;
+import com.petcare.boarding.service.BoardingCallbackService;
 import com.petcare.common.util.JwtUtil;
 import com.petcare.config.SpringConfig;
 import com.petcare.config.SpringMvcConfig;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -61,17 +63,26 @@ class ModuleDIntegrationTest {
     @Configuration
     static class StubConfig {
         /**
-         * 模拟成员 C 的实现：方法名与 DESIGN 5 的回调契约一致，
-         * 用于验证模块 D 支付寄养账单后会触发订单完成回调。
+         * 记录型回调桩：与成员 C 的实现同为 BoardingCallbackService，
+         * 用 @Primary 覆盖真实实现，便于断言回调参数而不依赖寄养库表。
          */
         @Bean
+        @Primary
         BoardingCallbackStub boardingCallbackStub() {
             return new BoardingCallbackStub();
         }
     }
 
-    public static class BoardingCallbackStub {
+    public static class BoardingCallbackStub implements BoardingCallbackService {
+
+        /** 置为 true 时模拟模块 C 回调内部抛异常 */
+        static volatile boolean failOnCall = false;
+
+        @Override
         public void markOrderCompleted(Long boardingOrderId) {
+            if (failOnCall) {
+                throw new IllegalStateException("模拟模块 C 回写失败");
+            }
             COMPLETED_BOARDING_ORDERS.add(boardingOrderId);
         }
     }
@@ -351,6 +362,37 @@ class ModuleDIntegrationTest {
         assertEquals(0, new BigDecimal("381.00").compareTo(decimal(finalReport.at("/data/totalRevenue"))));
         assertEquals(0, new BigDecimal("381.00")
                 .compareTo(decimal(finalReport.at("/data/revenueTrend/6/amount"))));
+    }
+
+    /**
+     * 模块 C 回调失败不能拖垮支付：回调挂在 afterCommit 上、自身跑独立事务，
+     * 所以这里既不该抛 UnexpectedRollbackException，账单也必须保持已支付。
+     */
+    @Test
+    void paymentSurvivesCallbackFailure() throws Exception {
+        BillCreateRequest boardingBill = new BillCreateRequest();
+        boardingBill.setOwnerId(owner1Id);
+        boardingBill.setBizType(2);
+        boardingBill.setBizId(3003L);
+        boardingBill.setItems(List.of(
+                new BillItemDTO(null, "宠物寄养费（DOG-B02）", new BigDecimal("120.00"), 2)));
+        BillCreateResultDTO created = billFacadeService.createBill(boardingBill);
+
+        BoardingCallbackStub.failOnCall = true;
+        JsonNode paid;
+        try {
+            paid = postJson("/api/bills/" + created.getBillId() + "/pay",
+                    Map.of("payMethod", 1), owner1Token);
+        } finally {
+            BoardingCallbackStub.failOnCall = false;
+        }
+
+        assertEquals(BizCode.SUCCESS, paid.get("code").asInt());
+        assertEquals(1, paid.at("/data/payStatus").asInt());
+        assertEquals(1, getJson("/api/bills/" + created.getBillId(), owner1Token)
+                .at("/data/payStatus").asInt());
+        assertTrue(COMPLETED_BOARDING_ORDERS.stream().noneMatch(id -> id == 3003L),
+                "回调抛异常时订单不应被标记为已完成");
     }
 
     private long createItem(String skuCode, String itemName, String unitPrice, int threshold) throws Exception {
