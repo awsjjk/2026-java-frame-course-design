@@ -68,12 +68,24 @@ window.PetCareConstants = {
     2: { text: '已作废', cls: 'badge-gray' }
   },
   PAY_METHOD: { 0: '未支付', 1: '微信', 2: '支付宝', 3: '现金', 4: '刷卡' },
+  AUDIT_MODULES: {
+    USER: '用户与档案',
+    CLINIC: '门诊诊疗',
+    BOARDING: '寄养照护',
+    FINANCE: '库存财务',
+    COMMON: '公共服务'
+  },
+  AUDIT_STATUS: {
+    SUCCESS: { text: '成功', cls: 'badge-green' },
+    FAIL: { text: '失败', cls: 'badge-red' }
+  },
 
   NAV_ITEMS: [
     { group: '总览', id: 'dashboard', label: '工作台 / 报表', icon: '📊', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '用户与档案', id: 'pets', label: '宠物档案', icon: '🐶', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '用户与档案', id: 'vaccines', label: '免疫与预警', icon: '💉', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '用户与档案', id: 'users', label: '人员与账号', icon: '👥', roles: ['STAFF', 'ADMIN'] },
+    { group: '用户与档案', id: 'auditLogs', label: '操作审计日志', icon: '🧾', roles: ['ADMIN'] },
     { group: '门诊诊疗', id: 'schedules', label: '排班与挂号', icon: '📅', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '门诊诊疗', id: 'appointments', label: '预约与接诊', icon: '🩺', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '寄养照护', id: 'cages', label: '寄养笼位', icon: '🏠', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
