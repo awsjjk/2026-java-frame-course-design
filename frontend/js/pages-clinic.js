@@ -182,6 +182,8 @@
             const payload = Object.fromEntries(fd.entries());
             payload.scheduleId = scheduleId;
             payload.petId = Number(payload.petId);
+            const selectedPet = pets.find((p) => Number(p.petId) === payload.petId);
+            payload.ownerId = selectedPet ? selectedPet.ownerId : undefined;
             try {
               await Api.createAppointment(payload);
               toast('挂号成功', 'success');
