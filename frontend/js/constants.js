@@ -82,6 +82,7 @@ window.PetCareConstants = {
 
   NAV_ITEMS: [
     { group: '总览', id: 'dashboard', label: '工作台 / 报表', icon: '📊', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
+    { group: '后台管理', id: 'adminDashboard', label: '后台数据总览', icon: '🛠️', roles: ['ADMIN'] },
     { group: '用户与档案', id: 'pets', label: '宠物档案', icon: '🐶', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '用户与档案', id: 'vaccines', label: '免疫与预警', icon: '💉', roles: ['OWNER', 'DOCTOR', 'STAFF', 'ADMIN'] },
     { group: '用户与档案', id: 'users', label: '人员与账号', icon: '👥', roles: ['STAFF', 'ADMIN'] },
