@@ -5,16 +5,32 @@
 
   // ==================== 1. 宠物档案 ====================
   async function renderPets(container, user) {
-    const state = { pageNum: 1, pageSize: 10, keyword: '' };
+    const state = { pageNum: 1, pageSize: 10, species: '', keyword: '', sortBy: 'pet_id', sortOrder: 'desc' };
     const canManage = ['OWNER', 'STAFF', 'ADMIN'].includes(user.roleCode);
+    const isAdmin = user.roleCode === 'ADMIN';
 
     container.innerHTML = `
       <div class="card">
         <div class="card-header">
           <span class="card-title">宠物档案列表</span>
-          ${canManage ? '<button id="add-pet-btn" class="btn btn-primary btn-sm" type="button">+ 新增宠物</button>' : ''}
+          <div class="actions-cell">
+            ${isAdmin ? '<button id="batch-del-pet-btn" class="btn btn-danger btn-sm" type="button">批量删除</button>' : ''}
+            ${canManage ? '<button id="add-pet-btn" class="btn btn-primary btn-sm" type="button">+ 新增宠物</button>' : ''}
+          </div>
         </div>
         <div class="toolbar">
+          <select id="pet-species">
+            <option value="">全部物种</option>
+            <option value="猫">猫</option>
+            <option value="狗">狗</option>
+            <option value="异宠">异宠</option>
+          </select>
+          <select id="pet-sort">
+            <option value="pet_id:desc">默认排序（最新建档）</option>
+            <option value="weight_kg:desc">体重由重到轻</option>
+            <option value="weight_kg:asc">体重由轻到重</option>
+            <option value="created_at:asc">建档时间正序</option>
+          </select>
           <input id="pet-keyword" type="text" placeholder="按宠物名或宠主手机号搜索" />
           <button id="pet-search-btn" class="btn btn-outline btn-sm" type="button">查询</button>
         </div>
@@ -25,7 +41,7 @@
 
     async function load() {
       try {
-        const res = normalizePage(await Api.listPets({ pageNum: state.pageNum, pageSize: state.pageSize, keyword: state.keyword }));
+        const res = normalizePage(await Api.listPets(state));
         const wrap = container.querySelector('#pet-table-wrap');
         if (!res.list.length) {
           wrap.innerHTML = '<div class="empty-state">暂无宠物档案</div>';
@@ -33,11 +49,15 @@
           wrap.innerHTML = `
             <table>
               <thead>
-                <tr><th>照片</th><th>昵称</th><th>物种 / 品种</th><th>性别</th><th>体重(kg)</th><th>绝育</th><th>过敏/病史</th><th>操作</th></tr>
+                <tr>
+                  ${isAdmin ? '<th><input type="checkbox" id="pet-check-all" /></th>' : ''}
+                  <th>照片</th><th>昵称</th><th>物种 / 品种</th><th>性别</th><th>体重(kg)</th><th>绝育</th><th>过敏/病史</th><th>操作</th>
+                </tr>
               </thead>
               <tbody>
                 ${res.list.map((p) => `
                   <tr>
+                    ${isAdmin ? `<td><input type="checkbox" class="pet-row-check" value="${p.petId}" /></td>` : ''}
                     <td>${p.photoUrl ? `<img class="thumb-img" src="${esc(Api.resolveAssetUrl(p.photoUrl))}" alt="pet" />` : '🐾'}</td>
                     <td><strong>${esc(p.petName)}</strong></td>
                     <td>${esc(p.species)} / ${esc(p.breed || '-')}</td>
@@ -56,6 +76,13 @@
               </tbody>
             </table>
           `;
+
+          const checkAll = wrap.querySelector('#pet-check-all');
+          if (checkAll) {
+            checkAll.addEventListener('change', () => {
+              wrap.querySelectorAll('.pet-row-check').forEach((cb) => { cb.checked = checkAll.checked; });
+            });
+          }
 
           wrap.querySelectorAll('[data-act]').forEach((btn) => {
             const id = Number(btn.dataset.id);
@@ -79,12 +106,35 @@
     }
 
     container.querySelector('#pet-search-btn').addEventListener('click', () => {
+      state.species = container.querySelector('#pet-species').value;
+      const [sortBy, sortOrder] = container.querySelector('#pet-sort').value.split(':');
+      state.sortBy = sortBy;
+      state.sortOrder = sortOrder;
       state.keyword = container.querySelector('#pet-keyword').value.trim();
       state.pageNum = 1;
       load();
     });
     const addBtn = container.querySelector('#add-pet-btn');
     if (addBtn) addBtn.addEventListener('click', () => openPetModal(null, load));
+
+    const batchDelBtn = container.querySelector('#batch-del-pet-btn');
+    if (batchDelBtn) {
+      batchDelBtn.addEventListener('click', async () => {
+        const ids = Array.from(container.querySelectorAll('.pet-row-check:checked')).map((cb) => Number(cb.value));
+        if (!ids.length) {
+          toast('请先勾选要删除的宠物档案', 'warning');
+          return;
+        }
+        if (!window.confirm(`确认批量逻辑删除选中的 ${ids.length} 条宠物档案？`)) return;
+        try {
+          await Api.batchDeletePets(ids);
+          toast(`已批量删除 ${ids.length} 条宠物档案`, 'success');
+          load();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
 
     load();
   }
@@ -314,14 +364,18 @@
 
   // ==================== 3. 人员与账号管理 ====================
   async function renderUsers(container, user) {
-    const state = { pageNum: 1, pageSize: 10, roleCode: '', keyword: '', status: '' };
+    const state = { pageNum: 1, pageSize: 10, roleCode: '', keyword: '', status: '', sortBy: 'user_id', sortOrder: 'desc' };
     const isAdmin = user.roleCode === 'ADMIN';
 
     container.innerHTML = `
       <div class="card">
         <div class="card-header">
           <span class="card-title">用户与员工账号管理</span>
-          ${isAdmin ? '<button id="add-staff-btn" class="btn btn-primary btn-sm" type="button">+ 新增员工账号</button>' : ''}
+          <div class="actions-cell">
+            ${isAdmin ? '<button id="batch-enable-user-btn" class="btn btn-outline btn-sm" type="button">批量启用</button>' : ''}
+            ${isAdmin ? '<button id="batch-disable-user-btn" class="btn btn-danger btn-sm" type="button">批量禁用</button>' : ''}
+            ${isAdmin ? '<button id="add-staff-btn" class="btn btn-primary btn-sm" type="button">+ 新增员工账号</button>' : ''}
+          </div>
         </div>
         <div class="toolbar">
           <select id="u-role">
@@ -335,6 +389,12 @@
             <option value="">全部状态</option>
             <option value="1">正常</option>
             <option value="0">禁用</option>
+          </select>
+          <select id="u-sort">
+            <option value="user_id:desc">默认排序（最新注册）</option>
+            <option value="user_id:asc">按 ID 正序</option>
+            <option value="status:asc">按状态（禁用优先）</option>
+            <option value="status:desc">按状态（正常优先）</option>
           </select>
           <input id="u-keyword" type="text" placeholder="姓名 / 用户名 / 手机号" />
           <button id="u-search-btn" class="btn btn-outline btn-sm" type="button">查询</button>
@@ -353,10 +413,16 @@
         } else {
           wrap.innerHTML = `
             <table>
-              <thead><tr><th>ID</th><th>用户名</th><th>真实姓名</th><th>手机号</th><th>角色</th><th>擅长/职称</th><th>状态</th><th>操作</th></tr></thead>
+              <thead>
+                <tr>
+                  ${isAdmin ? '<th><input type="checkbox" id="user-check-all" /></th>' : ''}
+                  <th>ID</th><th>用户名</th><th>真实姓名</th><th>手机号</th><th>角色</th><th>擅长/职称</th><th>状态</th><th>操作</th>
+                </tr>
+              </thead>
               <tbody>
                 ${res.list.map((u) => `
                   <tr>
+                    ${isAdmin ? `<td><input type="checkbox" class="user-row-check" value="${u.userId}" /></td>` : ''}
                     <td>${u.userId}</td>
                     <td>${esc(u.username)}</td>
                     <td>${esc(u.realName)}</td>
@@ -375,6 +441,12 @@
               </tbody>
             </table>
           `;
+          const checkAll = wrap.querySelector('#user-check-all');
+          if (checkAll) {
+            checkAll.addEventListener('change', () => {
+              wrap.querySelectorAll('.user-row-check').forEach((cb) => { cb.checked = checkAll.checked; });
+            });
+          }
           wrap.querySelectorAll('[data-role-id]').forEach((btn) => {
             const targetUser = res.list.find((x) => Number(x.userId) === Number(btn.dataset.roleId));
             btn.addEventListener('click', () => openRoleModal(targetUser, load));
@@ -403,10 +475,35 @@
     container.querySelector('#u-search-btn').addEventListener('click', () => {
       state.roleCode = container.querySelector('#u-role').value;
       state.status = container.querySelector('#u-status').value;
+      const [sortBy, sortOrder] = container.querySelector('#u-sort').value.split(':');
+      state.sortBy = sortBy;
+      state.sortOrder = sortOrder;
       state.keyword = container.querySelector('#u-keyword').value.trim();
       state.pageNum = 1;
       load();
     });
+
+    async function runBatchStatus(nextStatus) {
+      const ids = Array.from(container.querySelectorAll('.user-row-check:checked')).map((cb) => Number(cb.value));
+      if (!ids.length) {
+        toast('请先勾选要操作的用户账号', 'warning');
+        return;
+      }
+      const actionText = nextStatus === 1 ? '启用' : '禁用';
+      if (!window.confirm(`确认批量${actionText}选中的 ${ids.length} 个用户账号？`)) return;
+      try {
+        await Api.batchUpdateUserStatus(ids, nextStatus);
+        toast(`已批量${actionText} ${ids.length} 个用户账号`, 'success');
+        load();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    const batchEnableBtn = container.querySelector('#batch-enable-user-btn');
+    if (batchEnableBtn) batchEnableBtn.addEventListener('click', () => runBatchStatus(1));
+    const batchDisableBtn = container.querySelector('#batch-disable-user-btn');
+    if (batchDisableBtn) batchDisableBtn.addEventListener('click', () => runBatchStatus(0));
 
     const addStaffBtn = container.querySelector('#add-staff-btn');
     if (addStaffBtn) {
@@ -609,9 +706,111 @@
     load();
   }
 
+  // ==================== 5. 后台系统数据总览（管理员） ====================
+  async function renderAdminDashboard(container) {
+    container.innerHTML = '<div class="card"><div class="empty-state">正在加载后台数据总览...</div></div>';
+    try {
+      const d = await Api.getAdminDashboard();
+      const roleRows = Object.entries(d.roleCounts || {});
+      const speciesRows = Object.entries(d.speciesCounts || {});
+
+      container.innerHTML = `
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">系统用户总数</div>
+            <div class="stat-value">${esc(d.totalUsers ?? 0)}</div>
+            <div class="stat-sub">正常 ${esc(d.activeUsers ?? 0)} / 禁用 ${esc(d.disabledUsers ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">宠物档案总数</div>
+            <div class="stat-value">${esc(d.totalPets ?? 0)}</div>
+            <div class="stat-sub">覆盖全院未删除建档宠物</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">30天免疫预警数</div>
+            <div class="stat-value">${esc(d.vaccineAlertCount ?? 0)}</div>
+            <div class="stat-sub">含即将到期与已超期记录</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">系统审计日志</div>
+            <div class="stat-value">${esc(d.totalAuditLogs ?? 0)}</div>
+            <div class="stat-sub">成功 ${esc(d.successAuditLogs ?? 0)} / 失败 ${esc(d.failAuditLogs ?? 0)}</div>
+          </div>
+        </div>
+
+        <div class="form-grid-2" style="margin-top:16px;">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">用户角色分布</span>
+              <button class="btn btn-outline btn-sm" type="button" data-nav="users">管理用户与角色</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>角色</th><th>编码</th><th>人数</th></tr></thead>
+                <tbody>
+                  ${roleRows.length ? roleRows.map(([code, cnt]) => `
+                    <tr>
+                      <td>${esc(C.ROLES[code] || code)}</td>
+                      <td><span class="badge badge-teal">${esc(code)}</span></td>
+                      <td><strong>${esc(cnt)}</strong></td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="3">暂无数据</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">宠物物种分布</span>
+              <button class="btn btn-outline btn-sm" type="button" data-nav="pets">管理宠物数据</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>物种</th><th>建档数量</th></tr></thead>
+                <tbody>
+                  ${speciesRows.length ? speciesRows.map(([sp, cnt]) => `
+                    <tr>
+                      <td>${esc(sp)}</td>
+                      <td><strong>${esc(cnt)}</strong></td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="2">暂无宠物数据</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="card-header">
+            <span class="card-title">后台快捷入口</span>
+          </div>
+          <div class="actions-cell">
+            <button class="btn btn-primary btn-sm" type="button" data-nav="users">👥 人员与角色分配 / 批量启停</button>
+            <button class="btn btn-outline btn-sm" type="button" data-nav="pets">🐶 宠物档案集中管理 / 批量删除</button>
+            <button class="btn btn-outline btn-sm" type="button" data-nav="vaccines">💉 免疫驱虫与到期预警</button>
+            <button class="btn btn-outline btn-sm" type="button" data-nav="auditLogs">🧾 查看操作审计日志</button>
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll('[data-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (window.PetCareApp && window.PetCareApp.navigate) {
+            window.PetCareApp.navigate(btn.dataset.nav);
+          }
+        });
+      });
+    } catch (err) {
+      container.innerHTML = `<div class="card"><div class="empty-state">加载失败：${esc(err.message)}</div></div>`;
+      toast(err.message, 'error');
+    }
+  }
+
   window.PetCarePages = window.PetCarePages || {};
   window.PetCarePages.pets = renderPets;
   window.PetCarePages.vaccines = renderVaccines;
   window.PetCarePages.users = renderUsers;
   window.PetCarePages.auditLogs = renderAuditLogs;
+  window.PetCarePages.adminDashboard = renderAdminDashboard;
 })();
