@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.boarding.mapper.BoardingOrderMapper">
+
+    <sql id="orderColumns">
+        o.order_id, o.order_no, o.cage_id, c.cage_code,
+        o.pet_id, p.pet_name, o.owner_id, u.real_name AS owner_name,
+        o.check_in_date, o.check_out_date, o.actual_checkout_date,
+        o.daily_price_snapshot, o.estimated_amount, o.actual_amount,
+        o.status, o.special_note, o.created_at
+    </sql>
+
+    <sql id="orderJoins">
+        FROM boarding_order o
+        LEFT JOIN boarding_cage c ON c.cage_id = o.cage_id
+        LEFT JOIN pet_profile p ON p.pet_id = o.pet_id
+        LEFT JOIN sys_user u ON u.user_id = o.owner_id
+    </sql>
+
+    <select id="selectOrderPage" resultType="com.petcare.boarding.model.vo.BoardingOrderVO">
+        SELECT <include refid="orderColumns"/>
+        <include refid="orderJoins"/>
+        <where>
+            <if test="ownerId != null">
+                AND o.owner_id = #{ownerId}
+            </if>
+            <if test="status != null">
+                AND o.status = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR p.pet_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY o.created_at DESC, o.order_id DESC
+    </select>
+
+    <select id="selectOrderVoById" resultType="com.petcare.boarding.model.vo.BoardingOrderVO">
+        SELECT <include refid="orderColumns"/>
+        <include refid="orderJoins"/>
+        WHERE o.order_id = #{orderId}
+    </select>
+
+    <select id="selectPetOwnerId" resultType="java.lang.Long">
+        SELECT owner_id FROM pet_profile
+        WHERE pet_id = #{petId} AND is_deleted = 0
+    </select>
+
+</mapper>
