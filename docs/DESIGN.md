@@ -29,14 +29,14 @@
 
 ### 1.2 角色与权限矩阵
 
-系统固化 4 类基础角色（存储于 `sys_role` 表），所有接口通过 `@RequireRole` 自定义注解结合 Spring MVC 拦截器强制校验：
+系统固化 4 类基础角色（存储于 `sys_role` 表），所有接口通过 `AuthInterceptor` 完成 JWT 鉴权，并通过 `@RequireRole` 自定义注解结合 Spring AOP 切面（`RequireRoleAspect`）强制执行细粒度角色校验：
 
 | 角色编码 | 角色名称 | 核心职责与权限边界 |
 | --- | --- | --- |
-| `OWNER` | 宠主 | 注册登录、维护本人名下宠物档案、查看免疫预警、在线挂号与退号、查看病历处方、预约寄养与查看每日照护日志、评价寄养服务、查看并支付本人账单 |
+| `OWNER` | 宠主 | 注册登录与退出、维护本人名下宠物档案、查看免疫预警、在线挂号与退号、查看病历处方、预约寄养与查看每日照护日志、评价寄养服务、查看并支付本人账单 |
 | `DOCTOR` | 执业兽医 | 查看本人排班与待诊队列、叫号接诊、录入电子病历与处方（自动触发扣库与生单）、录入宠物免疫接种记录、查看药品库存 |
 | `STAFF` | 前台 / 护工 | 管理医生排班、维护寄养笼位状态、办理寄养入住与退房、发布每日寄养照护日志与照片、回复评价、办理药品出入库、代客线下收银核销 |
-| `ADMIN` | 系统管理员 | 拥有全部业务权限，额外负责角色与员工账号（医生/前台）创建、启停用户、查看全院营收与库存统计报表 |
+| `ADMIN` | 系统管理员 | 拥有全部业务与后台管理权限，负责员工账号创建、角色分配、账号启停与批量启停、后台系统数据总览看板与批量维护、操作审计日志查询及全院营收库存统计报表 |
 
 ### 1.3 分层调用红线与四人分包结构
 
@@ -138,16 +138,13 @@ petcare-ssm/
 
 ### 2.3 认证鉴权与操作日志切面规范
 
-* **无状态 JWT 鉴权**：
+* **无状态 JWT 鉴权与退出黑名单**：
 * 登录成功后，后端签发 JWT（有效期 24 小时），Payload 包含 `userId`、`username`、`roleCode`。
-* 前端每次请求在 Header 中携带 `Authorization: Bearer <token>`。
-* `AuthInterceptor` 放行 `/api/auth/login`、`/api/auth/register` 及静态上传资源 `/uploads/**`；其余接口解析 Token 并将用户信息存入 `UserContext`（`ThreadLocal`），请求结束在 `afterCompletion` 中务必调用 `UserContext.clear()` 防止 Tomcat 线程池内存泄漏。
-* 若 Controller 类或方法标注 `@RequireRole({"DOCTOR", "ADMIN"})`，拦截器比对当前用户 `roleCode`，不匹配则直接抛出 `10003`。
-
-
-* **Spring AOP 审计日志**：
-* 在所有写操作 Controller 方法上标注 `@AuditLog(module = "CLINIC", action = "开具电子病历与处方")`。
-* `AuditLogAspect` 使用 `@Around("@annotation(auditLog)")` 记录：操作人 `userId`、角色、请求 URI、耗时（ms）、执行状态（成功/异常信息），通过 Log4j 输出至控制台及独立审计日志。
+* 前端每次请求在 Header 中携带 `Authorization: Bearer <token>`；主动退出登录（`POST /api/auth/logout`）时将当前 Token 写入 `TokenBlacklist` 直至自然过期。
+* `AuthInterceptor` 放行 `/api/auth/login`、`/api/auth/register` 及静态上传资源 `/uploads/**`；其余接口校验黑名单并解析 Token 将用户信息存入 `UserContext`（`ThreadLocal`），请求结束在 `afterCompletion` 中务必调用 `UserContext.clear()` 防止 Tomcat 线程池内存泄漏。
+* **Spring AOP 权限校验与审计日志**：
+* 若 Controller 类或方法标注 `@RequireRole({"DOCTOR", "ADMIN"})`，由 `RequireRoleAspect`（`@Order(2)`）在方法执行前比对当前用户 `roleCode`，不匹配则直接抛出 `10003`。
+* 在所有写操作 Controller 方法上标注 `@AuditLog(module = "CLINIC", action = "开具电子病历与处方")`，由 `AuditLogAspect`（`@Order(1)`）环绕采集操作人 `userId`、角色、请求方法与 URI、耗时（ms）、执行状态（成功/异常信息），同步输出 Log4j 并通过独立事务持久化至 `sys_audit_log` 表。
 
 
 
@@ -723,21 +720,27 @@ public interface BillFacadeService {
 
 所有接口统一前缀 `/api`，分页查询统一支持查询参数 `pageNum`（默认 1）与 `pageSize`（默认 10）。
 
-### 6.1 模块 A：用户权限与宠物档案（成员 A，11 个接口）
+### 6.1 模块 A：用户权限、宠物档案与后台管理（成员 A，17 个接口）
 
 | 编号 | 方法 | URL 路径 | 允许角色 | 功能说明与核心入参 |
 | --- | --- | --- | --- | --- |
 | A01 | `POST` | `/api/auth/register` | 公开 | 宠主自助注册（`username`, `password`, `realName`, `phone`，固定赋予 `OWNER` 角色） |
 | A02 | `POST` | `/api/auth/login` | 公开 | 统一登录，校验 BCrypt 密码，返回 JWT Token 与用户角色信息 |
-| A03 | `GET` | `/api/auth/me` | 全角色 | 获取当前登录用户详情与角色权限 |
-| A04 | `POST` | `/api/users/staff` | `ADMIN` | 管理员创建员工账号（医生/前台护工，指定 `roleId` 与 `specialty`） |
-| A05 | `GET` | `/api/users` | `ADMIN`, `STAFF` | 分页查询用户列表（支持按 `roleCode`、`keyword`、`status` 筛选） |
-| A06 | `GET` | `/api/users/doctors` | 全角色 | 获取所有状态正常的医生列表（供挂号选医生与排班下拉框使用） |
-| A07 | `PUT` | `/api/users/{userId}/status` | `ADMIN` | 启用/禁用用户账号（`status`: 0/1） |
-| A08 | `POST` | `/api/pets` | `OWNER`, `STAFF`, `ADMIN` | 新增宠物档案（宠主自动绑定本人 `ownerId`，前台可代建） |
-| A09 | `GET` | `/api/pets` | 全角色 | 查询宠物列表（宠主仅见本人名下，员工可按宠主手机号/宠物名检索） |
-| A10 | `PUT` / `DELETE` | `/api/pets/{petId}` | `OWNER`, `STAFF`, `ADMIN` | 编辑宠物资料 / 逻辑删除宠物档案（宠主需校验归属） |
-| A11 | `POST` / `GET` | `/api/vaccines` & `/api/vaccines/alerts` | 写：`DOCTOR`, `STAFF`；读：全角色 | 录入免疫/驱虫记录；查询某宠物免疫史；`/alerts` 返回未来 30 天内到期及已过期的免疫预警列表 |
+| A03 | `POST` | `/api/auth/logout` | 全角色 | 退出登录，将当前 JWT 加入服务端黑名单立即失效 |
+| A04 | `GET` | `/api/auth/me` | 全角色 | 获取当前登录用户详情与角色权限 |
+| A05 | `POST` | `/api/users/staff` | `ADMIN` | 管理员创建员工账号（医生/前台护工，指定 `roleId` 与 `specialty`） |
+| A06 | `GET` | `/api/users` | `ADMIN`, `STAFF` | 分页查询用户列表（支持按 `roleCode`、`keyword`、`status` 筛选及 `sortBy`/`sortOrder` 多维排序） |
+| A07 | `GET` | `/api/users/doctors` | 全角色 | 获取所有状态正常的医生列表（供挂号选医生与排班下拉框使用） |
+| A08 | `GET` | `/api/users/roles` | `ADMIN` | 获取系统角色字典列表（供角色分配下拉选择） |
+| A09 | `PUT` | `/api/users/{userId}/status` | `ADMIN` | 启用/禁用用户账号（`status`: 0/1） |
+| A10 | `PUT` | `/api/users/batch-status` | `ADMIN` | 批量启用/禁用用户账号（`userIds`, `status`，禁止包含当前管理员自身） |
+| A11 | `PUT` | `/api/users/{userId}/role` | `ADMIN` | 分配/修改用户角色与医生擅长科室（`roleId`, `specialty`，禁止自我降级） |
+| A12 | `POST` | `/api/pets` | `OWNER`, `STAFF`, `ADMIN` | 新增宠物档案（宠主自动绑定本人 `ownerId`，前台可代建） |
+| A13 | `GET` | `/api/pets` | 全角色 | 查询宠物列表（宠主仅见本人名下，支持 `species`、`keyword` 筛选与 `sortBy`/`sortOrder` 多维排序） |
+| A14 | `PUT` / `DELETE` | `/api/pets/{petId}` | `OWNER`, `STAFF`, `ADMIN` | 编辑宠物资料 / 逻辑删除宠物档案（宠主需校验归属） |
+| A15 | `DELETE` | `/api/pets/batch` | `ADMIN` | 管理员批量逻辑删除宠物档案（`petIds`） |
+| A16 | `POST` / `GET` | `/api/vaccines` & `/api/vaccines/alerts` | 写：`DOCTOR`, `STAFF`, `ADMIN`；读：全角色 | 录入免疫/驱虫记录；查询某宠物免疫史；`/alerts` 返回未来 30 天内到期及已过期的免疫预警列表 |
+| A17 | `GET` | `/api/audit-logs` & `/api/admin/dashboard` | `ADMIN` | 分页检索系统操作审计日志（支持 `module`/`status`/`keyword`）；获取后台系统数据总览看板指标 |
 
 ### 6.2 模块 B：在线挂号与门诊诊疗（成员 B，10 个接口）
 
