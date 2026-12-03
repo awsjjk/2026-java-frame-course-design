@@ -141,19 +141,89 @@ class ModuleCIntegrationTest {
     }
 
     @Test
+    void staffViewSeesDisabledCageOwnerDoesNot() {
+        long cageId = createCage("A-08", "150.00");
+        cageService.updateStatus(cageId, statusRequest(0));
+
+        List<CageVO> staffView = cageService.listAvailable(LocalDate.now(), LocalDate.now().plusDays(1), null, true);
+        assertEquals(1, staffView.size());
+        assertEquals(0, staffView.get(0).getStatus());
+
+        login(4, "OWNER");
+        List<CageVO> ownerView = cageService.listAvailable(LocalDate.now(), LocalDate.now().plusDays(1), null, false);
+        assertTrue(ownerView.isEmpty());
+    }
+
+    @Test
+    void disinfectingCageStillBookableForFutureWindow() {
+        long cageId = createCage("A-09", "150.00");
+        login(2, "STAFF");
+        cageService.updateStatus(cageId, statusRequest(3));
+
+        login(4, "OWNER");
+        LocalDate in = LocalDate.now().plusDays(5);
+        BoardingOrderVO vo = orderService.createOrder(orderRequest(cageId, 1L, in, in.plusDays(2)));
+        assertEquals(0, vo.getStatus());
+    }
+
+    @Test
+    void repeatedCheckOutIsRejected() {
+        long cageId = createCage("A-10", "90.00");
+        login(4, "OWNER");
+        LocalDate in = LocalDate.now();
+        BoardingOrderVO order = orderService.createOrder(orderRequest(cageId, 1L, in, in.plusDays(2)));
+        login(2, "STAFF");
+        orderService.checkIn(order.getOrderId());
+
+        com.petcare.boarding.model.dto.BoardingCheckOutDTO out = new com.petcare.boarding.model.dto.BoardingCheckOutDTO();
+        out.setActualCheckoutDate(in);
+        orderService.checkOut(order.getOrderId(), out);
+
+        BizException again = assertThrows(BizException.class,
+                () -> orderService.checkOut(order.getOrderId(), out));
+        assertEquals(40003, again.getCode());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM boarding_order WHERE actual_checkout_date IS NOT NULL", Integer.class));
+    }
+
+    @Test
+    void careLogReturnsCaretakerNameAndCreatedAt() {
+        long cageId = createCage("A-11", "90.00");
+        login(4, "OWNER");
+        LocalDate in = LocalDate.now();
+        BoardingOrderVO order = orderService.createOrder(orderRequest(cageId, 1L, in, in.plusDays(2)));
+        login(2, "STAFF");
+        orderService.checkIn(order.getOrderId());
+
+        CareLogVO vo = careLogService.createLog(order.getOrderId(), newCareLog(in));
+        String expectedName = jdbc.queryForObject(
+                "SELECT real_name FROM sys_user WHERE user_id = 2", String.class);
+        assertEquals(expectedName, vo.getCaretakerName());
+        assertNotNull(vo.getCreatedAt());
+    }
+
+    private CareLogCreateDTO newCareLog(LocalDate logDate) {
+        CareLogCreateDTO dto = new CareLogCreateDTO();
+        dto.setLogDate(logDate);
+        dto.setAppetiteStatus(1);
+        dto.setStoolStatus(1);
+        dto.setActivityNote("精神良好");
+        return dto;
+    }
+
+    @Test
     void availableQueryFiltersDateConflict() {
         long cageId = createCage("A-02", "100.00");
         login(4, "OWNER");
         LocalDate in = LocalDate.now().plusDays(2);
         orderService.createOrder(orderRequest(cageId, 1L, in, in.plusDays(2)));
 
-        List<CageVO> today = cageService.listAvailable(LocalDate.now(), LocalDate.now().plusDays(1), null);
+        List<CageVO> today = cageService.listAvailable(LocalDate.now(), LocalDate.now().plusDays(1), null, false);
         assertEquals(1, today.size());
 
-        List<CageVO> overlapped = cageService.listAvailable(in, in.plusDays(1), null);
+        List<CageVO> overlapped = cageService.listAvailable(in, in.plusDays(1), null, false);
         assertTrue(overlapped.isEmpty());
 
-        List<CageVO> after = cageService.listAvailable(in.plusDays(2), in.plusDays(3), null);
+        List<CageVO> after = cageService.listAvailable(in.plusDays(2), in.plusDays(3), null, false);
         assertEquals(1, after.size());
     }
 

@@ -15,5 +15,12 @@ public interface CageService {
 
     CageVO updateStatus(Long cageId, CageStatusDTO req);
 
-    List<CageVO> listAvailable(LocalDate checkInDate, LocalDate checkOutDate, Integer roomType);
+    /**
+     * 查询笼位列表。
+     *
+     * @param includeAll true 为员工视角，返回全部笼位以便消毒、停用、启用；
+     *                   false 为业主视角，仅返回可预订且区间无冲突的笼位
+     */
+    List<CageVO> listAvailable(LocalDate checkInDate, LocalDate checkOutDate,
+                               Integer roomType, boolean includeAll);
 }

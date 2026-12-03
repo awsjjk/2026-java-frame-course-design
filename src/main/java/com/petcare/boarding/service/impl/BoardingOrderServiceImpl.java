@@ -67,8 +67,10 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
         if (cage == null) {
             throw new BizException(BizCode.NOT_FOUND, "笼位不存在");
         }
-        if (cage.getStatus() == null || cage.getStatus() != BoardingConstants.CAGE_AVAILABLE) {
-            throw new BizException(BizCode.CAGE_UNAVAILABLE, "笼位当前不可预订，请重新选择");
+        // 只拦截已停用的笼位；入住中(2)、待消毒(3)的笼位仍可预订未来无冲突的日期，
+        // 真正的物理占用在办理入住时校验，避免历史订单把笼位的未来排期锁死。
+        if (cage.getStatus() == null || cage.getStatus() == BoardingConstants.CAGE_DISABLED) {
+            throw new BizException(BizCode.CAGE_UNAVAILABLE, "笼位已停用，不可预订");
         }
         if (cageMapper.countDateConflict(req.getCageId(), checkIn, checkOut) > 0) {
             throw new BizException(BizCode.CAGE_UNAVAILABLE,
@@ -126,8 +128,9 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
         if (order.getStatus() != BoardingConstants.ORDER_PENDING_CHECKIN) {
             throw new BizException(BizCode.BOARDING_STATUS_INVALID, "仅待入住的订单可以取消");
         }
-        order.setStatus(BoardingConstants.ORDER_CANCELLED);
-        orderMapper.updateById(order);
+        if (orderMapper.cancelIfPending(orderId) != 1) {
+            throw new BizException(BizCode.BOARDING_STATUS_INVALID, "订单状态已变更，请刷新后重试");
+        }
     }
 
     @Override
@@ -137,7 +140,7 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
         if (order.getStatus() != BoardingConstants.ORDER_PENDING_CHECKIN) {
             throw new BizException(BizCode.BOARDING_STATUS_INVALID, "仅待入住的订单可以办理入住");
         }
-        BoardingCage cage = cageMapper.selectById(order.getCageId());
+        BoardingCage cage = cageMapper.selectForUpdate(order.getCageId());
         if (cage == null || cage.getStatus() == null
                 || cage.getStatus() == BoardingConstants.CAGE_DISABLED) {
             throw new BizException(BizCode.CAGE_UNAVAILABLE, "笼位不可用，无法办理入住");
@@ -146,11 +149,12 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
             throw new BizException(BizCode.CAGE_UNAVAILABLE, "笼位已被占用或待消毒，请先检查笼位状态");
         }
 
-        order.setStatus(BoardingConstants.ORDER_CHECKED_IN);
-        orderMapper.updateById(order);
-
-        cage.setStatus(BoardingConstants.CAGE_OCCUPIED);
-        cageMapper.updateById(cage);
+        if (orderMapper.checkInIfPending(orderId) != 1) {
+            throw new BizException(BizCode.BOARDING_STATUS_INVALID, "订单状态已变更，请刷新后重试");
+        }
+        if (cageMapper.occupyCage(cage.getCageId()) != 1) {
+            throw new BizException(BizCode.CAGE_UNAVAILABLE, "笼位状态已被其他操作变更，请刷新后重试");
+        }
         return orderMapper.selectOrderVoById(orderId);
     }
 
@@ -171,16 +175,15 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
         long actualDays = Math.max(1L, ChronoUnit.DAYS.between(order.getCheckInDate(), actual));
         BigDecimal actualAmount = order.getDailyPriceSnapshot().multiply(BigDecimal.valueOf(actualDays));
 
+        // 先做条件更新拿住订单：并发双击退房时只有一个请求能成功，避免重复生单
+        if (orderMapper.checkOutIfCheckedIn(orderId, actual, actualAmount) != 1) {
+            throw new BizException(BizCode.BOARDING_STATUS_INVALID, "订单状态已变更，请刷新后重试");
+        }
         order.setActualCheckoutDate(actual);
         order.setActualAmount(actualAmount);
         order.setStatus(BoardingConstants.ORDER_PENDING_SETTLE);
-        orderMapper.updateById(order);
 
-        BoardingCage cage = cageMapper.selectById(order.getCageId());
-        if (cage != null) {
-            cage.setStatus(BoardingConstants.CAGE_TO_DISINFECT);
-            cageMapper.updateById(cage);
-        }
+        cageMapper.markCageToDisinfect(order.getCageId());
 
         createBillQuietly(order);
         return orderMapper.selectOrderVoById(orderId);
@@ -192,14 +195,8 @@ public class BoardingOrderServiceImpl implements BoardingOrderService {
         if (orderId == null) {
             return;
         }
-        BoardingOrder order = orderMapper.selectById(orderId);
-        if (order == null || order.getStatus() == null) {
-            return;
-        }
-        if (order.getStatus() == BoardingConstants.ORDER_PENDING_SETTLE) {
-            order.setStatus(BoardingConstants.ORDER_COMPLETED);
-            orderMapper.updateById(order);
-        }
+        // 支付回调可能重试，按条件更新做幂等：只有处于待结算的订单会被推进
+        orderMapper.completeIfSettling(orderId);
     }
 
     private void createBillQuietly(BoardingOrder order) {

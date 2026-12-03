@@ -46,4 +46,29 @@
         WHERE pet_id = #{petId} AND is_deleted = 0
     </select>
 
+    <!-- 状态流转一律带旧状态条件，避免并发双击造成覆盖或重复生单 -->
+    <update id="checkInIfPending">
+        UPDATE boarding_order SET status = 1, updated_at = CURRENT_TIMESTAMP
+        WHERE order_id = #{orderId} AND status = 0
+    </update>
+
+    <update id="checkOutIfCheckedIn">
+        UPDATE boarding_order
+        SET status = 2,
+            actual_checkout_date = #{actualCheckoutDate},
+            actual_amount = #{actualAmount},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE order_id = #{orderId} AND status = 1
+    </update>
+
+    <update id="cancelIfPending">
+        UPDATE boarding_order SET status = 4, updated_at = CURRENT_TIMESTAMP
+        WHERE order_id = #{orderId} AND status = 0
+    </update>
+
+    <update id="completeIfSettling">
+        UPDATE boarding_order SET status = 3, updated_at = CURRENT_TIMESTAMP
+        WHERE order_id = #{orderId} AND status = 2
+    </update>
+
 </mapper>

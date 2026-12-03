@@ -87,13 +87,14 @@ public class CageServiceImpl implements CageService {
     }
 
     @Override
-    public List<CageVO> listAvailable(LocalDate checkInDate, LocalDate checkOutDate, Integer roomType) {
+    public List<CageVO> listAvailable(LocalDate checkInDate, LocalDate checkOutDate,
+                                      Integer roomType, boolean includeAll) {
         LocalDate in = checkInDate == null ? LocalDate.now() : checkInDate;
         LocalDate out = checkOutDate == null ? in.plusDays(1) : checkOutDate;
         if (!out.isAfter(in)) {
             throw new BizException(BizCode.BOARDING_DATE_INVALID, "离店日期必须晚于入住日期");
         }
-        return cageMapper.selectAvailable(in, out, roomType);
+        return cageMapper.selectAvailable(in, out, roomType, includeAll);
     }
 
     private BoardingCage requireCage(Long cageId) {

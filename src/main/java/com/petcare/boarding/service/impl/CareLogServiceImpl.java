@@ -46,16 +46,8 @@ public class CareLogServiceImpl implements CareLogService {
         log.setPhotoUrl(req.getPhotoUrl() == null ? "" : req.getPhotoUrl().trim());
         careLogMapper.insert(log);
 
-        CareLogVO vo = new CareLogVO();
-        vo.setLogId(log.getLogId());
-        vo.setOrderId(orderId);
-        vo.setCaretakerId(log.getCaretakerId());
-        vo.setLogDate(log.getLogDate());
-        vo.setAppetiteStatus(log.getAppetiteStatus());
-        vo.setStoolStatus(log.getStoolStatus());
-        vo.setActivityNote(log.getActivityNote());
-        vo.setPhotoUrl(log.getPhotoUrl());
-        return vo;
+        // 与列表接口保持同一套字段（含照护人姓名、创建时间）
+        return careLogMapper.selectLogVoById(log.getLogId());
     }
 
     @Override

@@ -12,4 +12,13 @@
         ORDER BY l.log_date DESC, l.log_id DESC
     </select>
 
+    <select id="selectLogVoById" resultType="com.petcare.boarding.model.vo.CareLogVO">
+        SELECT l.log_id, l.order_id, l.caretaker_id, u.real_name AS caretaker_name,
+               l.log_date, l.appetite_status, l.stool_status, l.activity_note,
+               l.photo_url, l.created_at
+        FROM boarding_care_log l
+        LEFT JOIN sys_user u ON u.user_id = l.caretaker_id
+        WHERE l.log_id = #{logId}
+    </select>
+
 </mapper>

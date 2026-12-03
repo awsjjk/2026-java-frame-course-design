@@ -16,11 +16,15 @@ public interface BoardingCageMapper extends BaseMapper<BoardingCage> {
     BoardingCage selectForUpdate(@Param("cageId") Long cageId);
 
     /**
-     * 查询指定日期区间内仍可预订的笼位。
+     * 按日期区间查询笼位。
+     *
+     * @param includeAll true 为员工视角，返回全部笼位（含停用、待消毒），
+     *                   否则只返回可预订且区间无冲突的笼位
      */
     List<CageVO> selectAvailable(@Param("checkInDate") LocalDate checkInDate,
                                  @Param("checkOutDate") LocalDate checkOutDate,
-                                 @Param("roomType") Integer roomType);
+                                 @Param("roomType") Integer roomType,
+                                 @Param("includeAll") boolean includeAll);
 
     /**
      * 统计笼位在指定区间内的有效订单冲突数（待入住、寄养中）。
@@ -33,4 +37,14 @@ public interface BoardingCageMapper extends BaseMapper<BoardingCage> {
      * 查询笼位详情。
      */
     CageVO selectCageVoById(@Param("cageId") Long cageId);
+
+    /**
+     * 可用 -> 入住中，仅当当前仍为可用时生效，返回受影响行数。
+     */
+    int occupyCage(@Param("cageId") Long cageId);
+
+    /**
+     * 入住中 -> 待消毒，仅当当前仍为入住中时生效，返回受影响行数。
+     */
+    int markCageToDisinfect(@Param("cageId") Long cageId);
 }
