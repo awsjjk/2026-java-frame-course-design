@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 宠物档案管理服务实现类。
@@ -61,10 +62,12 @@ public class PetServiceImpl implements PetService {
      * {@inheritDoc}
      */
     @Override
-    public PageResult<PetSimpleVO> listPets(String keyword, long pageNum, long pageSize, Long currentUserId, String currentRole) {
+    public PageResult<PetSimpleVO> listPets(String species, String keyword, String sortBy, String sortOrder,
+                                            long pageNum, long pageSize, Long currentUserId, String currentRole) {
         Long ownerFilter = RoleCode.OWNER.equals(currentRole) ? currentUserId : null;
+        String safeSortOrder = "asc".equalsIgnoreCase(sortOrder) ? "asc" : "desc";
         Page<PetSimpleVO> page = new Page<>(pageNum, pageSize);
-        IPage<PetSimpleVO> result = petProfileMapper.selectPetPage(page, ownerFilter, keyword);
+        IPage<PetSimpleVO> result = petProfileMapper.selectPetPage(page, ownerFilter, species, keyword, sortBy, safeSortOrder);
         return PageResult.of(result);
     }
 
@@ -87,10 +90,19 @@ public class PetServiceImpl implements PetService {
     @Transactional(rollbackFor = Exception.class)
     public void deletePet(Long petId, Long currentUserId, String currentRole) {
         requireAccessiblePet(petId, currentUserId, currentRole);
-        PetProfile update = new PetProfile();
-        update.setPetId(petId);
-        update.setIsDeleted(StatusConstants.DELETED);
-        petProfileMapper.updateById(update);
+        petProfileMapper.deleteById(petId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int batchDeletePets(List<Long> petIds) {
+        if (petIds == null || petIds.isEmpty()) {
+            return 0;
+        }
+        return petProfileMapper.deleteBatchIds(petIds);
     }
 
     /**
