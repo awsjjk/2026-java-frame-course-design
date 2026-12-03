@@ -7,6 +7,7 @@ import com.petcare.boarding.service.CageService;
 import com.petcare.common.annotation.AuditLog;
 import com.petcare.common.annotation.RequireRole;
 import com.petcare.common.constant.RoleCode;
+import com.petcare.common.context.UserContext;
 import com.petcare.common.result.Result;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,6 +59,9 @@ public class CageController {
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate checkInDate,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate checkOutDate,
             @RequestParam(required = false) Integer roomType) {
-        return Result.success(cageService.listAvailable(checkInDate, checkOutDate, roomType));
+        // 员工需要看到停用/待消毒的笼位才能完成消毒、停用、启用，业主只看可预订笼位
+        String roleCode = UserContext.getRoleCode();
+        boolean includeAll = RoleCode.STAFF.equals(roleCode) || RoleCode.ADMIN.equals(roleCode);
+        return Result.success(cageService.listAvailable(checkInDate, checkOutDate, roomType, includeAll));
     }
 }

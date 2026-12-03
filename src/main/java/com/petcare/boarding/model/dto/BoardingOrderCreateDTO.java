@@ -5,7 +5,7 @@ import javax.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * C04 寄养预约入参。前台/护工代订（STAFF、ADMIN）时必须显式传 ownerId。
+ * C04 寄养预约入参。接口开放给 OWNER（自助下单）与 STAFF（前台代订），ADMIN 走同一入口但前端不展示。
  */
 public class BoardingOrderCreateDTO {
 
@@ -16,7 +16,8 @@ public class BoardingOrderCreateDTO {
     private Long petId;
 
     /**
-     * STAFF/ADMIN 代订时必填；OWNER 自助下单时忽略，后端取当前登录用户。
+     * 前台代订可显式指定宠主；不传时按宠物档案归属自动解析。
+     * OWNER 自助下单时该字段被忽略，后端取当前登录用户。
      */
     private Long ownerId;
 

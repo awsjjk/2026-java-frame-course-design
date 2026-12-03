@@ -19,22 +19,28 @@
         WHERE c.cage_id = #{cageId} AND c.is_deleted = 0
     </select>
 
+    <!--
+      业主视角只返回可预订的笼位（可用 + 无日期冲突）；
+      员工视角返回全部笼位，否则待消毒(3)、停用(0)的笼位从列表消失，员工无法再将其恢复。
+    -->
     <select id="selectAvailable" resultType="com.petcare.boarding.model.vo.CageVO">
         SELECT <include refid="cageColumns"/>
         FROM boarding_cage c
         WHERE c.is_deleted = 0
-          AND c.status = 1
+        <if test="!includeAll">
+            AND c.status = 1
+            <if test="checkInDate != null and checkOutDate != null">
+                AND NOT EXISTS (
+                    SELECT 1 FROM boarding_order o
+                    WHERE o.cage_id = c.cage_id
+                      AND o.status IN (0, 1)
+                      AND o.check_in_date &lt; #{checkOutDate}
+                      AND o.check_out_date &gt; #{checkInDate}
+                )
+            </if>
+        </if>
         <if test="roomType != null">
             AND c.room_type = #{roomType}
-        </if>
-        <if test="checkInDate != null and checkOutDate != null">
-            AND NOT EXISTS (
-                SELECT 1 FROM boarding_order o
-                WHERE o.cage_id = c.cage_id
-                  AND o.status IN (0, 1)
-                  AND o.check_in_date &lt; #{checkOutDate}
-                  AND o.check_out_date &gt; #{checkInDate}
-            )
         </if>
         ORDER BY c.room_type ASC, c.cage_code ASC
     </select>
@@ -46,5 +52,15 @@
           AND check_in_date &lt; #{checkOutDate}
           AND check_out_date &gt; #{checkInDate}
     </select>
+
+    <update id="occupyCage">
+        UPDATE boarding_cage SET status = 2, updated_at = CURRENT_TIMESTAMP
+        WHERE cage_id = #{cageId} AND is_deleted = 0 AND status = 1
+    </update>
+
+    <update id="markCageToDisinfect">
+        UPDATE boarding_cage SET status = 3, updated_at = CURRENT_TIMESTAMP
+        WHERE cage_id = #{cageId} AND is_deleted = 0 AND status = 2
+    </update>
 
 </mapper>
