@@ -17,7 +17,7 @@
 | `bill_order` | 统一账单主表 | `uk_biz_source(biz_type, biz_id)` 一张业务单据只能生一张账单 |
 | `bill_detail` | 账单费用明细（名称/单价快照） | 删除/改价不影响历史账单对账 |
 
-**红线**：模块 D 不写 `clinic` / `boarding` / `user` 的任何表；需要用户与宠物信息时只调用模块 A 的 `UserFacadeService`；支付寄养账单时只调用模块 C 的 `BoardingCallbackService`。
+**红线**：模块 D 不写 `clinic` / `boarding` / `user` 的任何表；需要用户与宠物信息时只调用模块 A 的 `UserFacadeService`；支付寄养账单时只按冻结契约回调模块 C 的订单完成方法。
 
 代码全部落在 `com.petcare.finance` 与 `resources/mapper/finance/`：
 
@@ -94,10 +94,11 @@ billFacadeService.createBill(request);
 
 模块 C 的寄养账单：`bizType = 2`、`bizId = boarding_order.order_id`、费用项为「宠物寄养费（笼位号）」，数量为实际住宿天数。
 
-**模块 D 回调模块 C**：`BillServiceImpl.payBill` 在 `bizType == 2` 且支付成功后调用
-`BoardingCallbackService.markOrderCompleted(bizId)`。该接口按冻结签名声明在
-`com.petcare.boarding.service` 下，当前 main 分支尚未合并模块 C 的实现，因此模块 D 使用
-`ObjectProvider` **可选注入**：C 的实现类合并后自动生效，无需改 D 的代码；尚未合并时只打印告警日志。
+**模块 D 回调模块 C**：`BillServiceImpl.payBill` 在 `bizType == 2` 且支付成功后，通过
+`BoardingCompletionNotifier` 调用容器中 `markOrderCompleted(Long)` 方法（即 DESIGN 第五节冻结的
+`BoardingCallbackService` 契约）。为避免模块 D 在 C 合并前重复声明同一个接口文件、造成 add/add
+合并冲突，这里按**方法契约**做可选绑定：C 的实现合并后自动生效，尚未合并时只打印告警日志。
+联调完成后可把 Notifier 换成直接注入 `BoardingCallbackService`，业务代码无需改动。
 
 ---
 
@@ -118,7 +119,11 @@ billFacadeService.createBill(request);
 
 ## 5. 测试覆盖
 
-`src/test/java/com/petcare/finance/ModuleDIntegrationTest.java`（Spring Test + MockMvc + H2）：
+`src/test/java/com/petcare/finance/ModuleDIntegrationTest.java`（Spring Test + MockMvc + H2）。
+测试建表拆成两个脚本，避免改动全组共用的 `schema-h2.sql`：
+
+- `src/test/resources/sql/schema-h2.sql`：模块 A 的表（原样复用，未修改）
+- `src/test/resources/sql/schema-h2-finance.sql`：模块 D 的 4 张表（本模块新增）
 
 1. **库存闭环**：建档 → 重复 SKU `50001` → 宠主越权 `10003` → 入库 20 → 报损 5 → 超量调减 `50002` → 非法入库类型 `10001` → 阈值调整后 `lowStockOnly` 命中 → 流水记录前后数量/操作人/备注 → 宠主查库存/流水被拦截。
 2. **扣库存原子性**：扣 3 后余 7 且生成 `EMR` 负向流水；扣 100 报 `50002` 且不产生脏流水；下架报 `50003`；数量 0 报 `10001`。
@@ -135,7 +140,8 @@ mvn clean package   # 产出 target/petcare-ssm.war
 
 ## 6. 本地验收步骤
 
-1. **建库**：MySQL 8 执行 `sql/petcare_init.sql`（含模块 D 的 4 张表与 5 条药品种子数据）。
+1. **建库**：MySQL 8 先执行 `sql/petcare_init.sql`（16 张表全量 DDL），再执行 `sql/module-d-seed.sql`
+   （模块 D 的 5 条药品种子数据）。种子单独成文件，避免与 B/C 在同一脚本末尾追加数据时冲突。
 2. **配置**：设置环境变量 `MYSQL_PASSWORD=<你的 root 密码>`；如需改库地址用 `PETCARE_DB_URL`。
 3. **打包部署**：`mvn clean package`，将 `target/petcare-ssm.war` 放入 Tomcat 9 `webapps`，访问 `http://localhost:8080/petcare-ssm`。
 4. **前端**：直接打开 `frontend/index.html`，在「后端服务地址配置」填入 `http://localhost:8080/petcare-ssm`。
@@ -149,7 +155,11 @@ mvn clean package   # 产出 target/petcare-ssm.war
 
 ## 7. 交接注意
 
-- 模块 D **不修改** `common`、`config`、`pom.xml`；`SpringConfig` 已包含 `com.petcare.finance.service` 扫描与 `com.petcare.*.mapper`，无需改配置。
-- `BoardingCallbackService` 按冻结契约声明；C 的实现类请勿注入模块 D 的 Service（避免循环依赖）。
+- 模块 D **只修改自己目录**：`src/main/java/com/petcare/finance/**`、`src/main/resources/mapper/finance/**`、
+  `src/test/java/com/petcare/finance/**`、`src/test/resources/sql/schema-h2-finance.sql`、`docs/MODULE-D.md`、
+  `sql/module-d-seed.sql`。**不改** `common`、`config`、`pom.xml`、`sql/petcare_init.sql`、`sql/schema-h2.sql`，
+  保证与模块 A/B/C 的分支合并时零冲突。
+- 寄养回调不再声明 C 的接口文件，而是按 `markOrderCompleted(Long)` 方法契约动态绑定；
+  C 的实现类请勿注入模块 D 的 Service（避免循环依赖）。
 - 前端 `pages-finance.js` 字段已对齐：`stockQty/warningThreshold/lowStockOnly`、`bill.details`、`report.clinicRevenue/boardingRevenue/totalRevenue/revenueTrend/topMedicines/lowStockCount`。
 - 按 `AGENTS.md`：本分支未合并 `main`，需走 Pull Request 审查后再合并。

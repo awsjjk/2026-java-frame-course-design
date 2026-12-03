@@ -2,7 +2,6 @@ package com.petcare.finance;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.petcare.boarding.service.BoardingCallbackService;
 import com.petcare.common.constant.BizCode;
 import com.petcare.common.constant.RoleCode;
 import com.petcare.common.exception.BizException;
@@ -62,11 +61,18 @@ class ModuleDIntegrationTest {
     @Configuration
     static class StubConfig {
         /**
-         * 模拟成员 C 的实现：验证支付寄养账单后模块 D 会回调 markOrderCompleted
+         * 模拟成员 C 的实现：方法名与 DESIGN 5 的回调契约一致，
+         * 用于验证模块 D 支付寄养账单后会触发订单完成回调。
          */
         @Bean
-        BoardingCallbackService boardingCallbackService() {
-            return COMPLETED_BOARDING_ORDERS::add;
+        BoardingCallbackStub boardingCallbackStub() {
+            return new BoardingCallbackStub();
+        }
+    }
+
+    public static class BoardingCallbackStub {
+        public void markOrderCompleted(Long boardingOrderId) {
+            COMPLETED_BOARDING_ORDERS.add(boardingOrderId);
         }
     }
 
@@ -104,6 +110,7 @@ class ModuleDIntegrationTest {
         COMPLETED_BOARDING_ORDERS.clear();
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("sql/schema-h2.sql"));
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("sql/schema-h2-finance.sql"));
         }
 
         adminId = insertUser(RoleCode.ROLE_ID_ADMIN, "admin", "系统管理员", "13800000001");
