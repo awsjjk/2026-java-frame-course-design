@@ -98,7 +98,7 @@ mysql -u root -p < sql/petcare_init.sql
 mysql -u root -p petcare_db < sql/module-d-seed.sql
 ```
 
-> 说明：`petcare_init.sql` 会自动创建 `petcare_db` 数据库、16 张业务表、1 张 `sys_audit_log` 审计表以及 4 条固定角色数据（`role_id` 1~4）。如需创建初始管理员账号，可在注册或通过 SQL 插入 BCrypt 哈希密码的 `ADMIN` 记录。
+> 说明：`petcare_init.sql` 会自动创建 `petcare_db` 数据库、16 张业务表、1 张 `sys_audit_log` 审计表、4 条固定角色数据（`role_id` 1~4），以及默认系统管理员账户（账号：`admin`，密码：`123456`，默认受保护不可修改）。
 
 ### 5.2 配置数据库连接与上传目录
 

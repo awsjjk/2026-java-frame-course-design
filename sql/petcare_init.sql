@@ -352,3 +352,7 @@ INSERT INTO sys_role (role_id, role_code, role_name, description) VALUES
 (2, 'DOCTOR', '执业兽医',   '门诊接诊、病历处方、免疫接种'),
 (3, 'STAFF',  '前台与护工', '排班、寄养笼位与照护打卡、库存出入库与收银'),
 (4, 'OWNER',  '注册宠主',   '宠物建档、在线挂号、寄养预约、账单支付与评价');
+
+-- 默认系统管理员账户（admin / 123456，BCrypt $2a$10$ 哈希，默认受保护不可修改）
+INSERT IGNORE INTO sys_user (role_id, username, password_hash, real_name, phone, avatar_url, specialty, status) VALUES
+(1, 'admin', '$2a$10$L2hZCmhgguhRNedtbPVZxOlK/Lk.ShoHSjEawX4iJOtfSGG5JFlf.', '系统管理员', '13800000000', '', '', 1);
