@@ -29,6 +29,11 @@ import java.util.List;
 @Service
 public class UserServiceImpl implements UserService {
 
+    /**
+     * 系统内置默认管理员用户名（默认不可修改角色与启停状态）。
+     */
+    public static final String DEFAULT_ADMIN_USERNAME = "admin";
+
     private final SysUserMapper sysUserMapper;
     private final SysRoleMapper sysRoleMapper;
 
@@ -108,6 +113,7 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw new BizException(BizCode.NOT_FOUND, "用户不存在");
         }
+        assertNotDefaultAdmin(user);
         SysUser update = new SysUser();
         update.setUserId(userId);
         update.setStatus(status);
@@ -120,6 +126,10 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int batchUpdateUserStatus(UserBatchStatusDTO dto, Long operatorId) {
+        List<SysUser> targets = sysUserMapper.selectBatchIds(dto.getUserIds());
+        for (SysUser target : targets) {
+            assertNotDefaultAdmin(target);
+        }
         if (StatusConstants.USER_DISABLED == dto.getStatus()
                 && operatorId != null
                 && dto.getUserIds().contains(operatorId)) {
@@ -138,6 +148,7 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw new BizException(BizCode.NOT_FOUND, "用户不存在");
         }
+        assertNotDefaultAdmin(user);
         SysRole targetRole = sysRoleMapper.selectById(dto.getRoleId());
         if (targetRole == null) {
             throw new BizException(BizCode.ROLE_NOT_FOUND, "角色不存在");
@@ -157,5 +168,14 @@ public class UserServiceImpl implements UserService {
         sysUserMapper.updateById(update);
 
         return sysUserMapper.selectUserSimpleById(userId);
+    }
+
+    /**
+     * 拦截对系统内置默认管理员（{@code admin}）的任何状态或角色修改操作。
+     */
+    private void assertNotDefaultAdmin(SysUser user) {
+        if (user != null && DEFAULT_ADMIN_USERNAME.equalsIgnoreCase(user.getUsername())) {
+            throw new BizException(BizCode.PARAM_ERROR, "默认管理员账户不可修改");
+        }
     }
 }
