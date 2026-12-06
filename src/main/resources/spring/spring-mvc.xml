@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:mvc="http://www.springframework.org/schema/mvc"
+       xmlns:aop="http://www.springframework.org/schema/aop"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd
+           http://www.springframework.org/schema/mvc http://www.springframework.org/schema/mvc/spring-mvc.xsd
+           http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop.xsd">
+
+    <context:property-placeholder location="classpath:db.properties" ignore-unresolvable="true"/>
+
+    <!-- 扫描公共健康检查、AOP 切面、全局异常处理、拦截器及 4 个业务模块的 Controller -->
+    <context:component-scan
+            base-package="com.cms.common.controller,com.cms.common.aspect,com.cms.common.exception,com.cms.common.interceptor,com.cms.system.controller,com.cms.content.controller,com.cms.portal.controller,com.cms.interact.controller"/>
+
+    <!-- 关键：在 MVC 子容器启用 AspectJ 代理，确保 Controller 上的 @RequiresPerm 和 @Log 生效 -->
+    <aop:aspectj-autoproxy proxy-target-class="true"/>
+
+    <!-- Hibernate Validator 参数校验器 -->
+    <bean id="validator" class="org.springframework.validation.beanvalidation.LocalValidatorFactoryBean">
+        <property name="providerClass" value="org.hibernate.validator.HibernateValidator"/>
+    </bean>
+
+    <!-- 自定义 Jackson ObjectMapper（支持 Java 8 LocalDateTime 格式化） -->
+    <bean id="cmsObjectMapper" class="com.cms.common.config.JacksonObjectMapperFactory" factory-method="create"/>
+
+    <!-- MVC 注解驱动（配置 JSR-303 校验与 Jackson 消息转换器） -->
+    <mvc:annotation-driven validator="validator">
+        <mvc:message-converters register-defaults="true">
+            <bean class="org.springframework.http.converter.StringHttpMessageConverter">
+                <constructor-arg value="UTF-8"/>
+            </bean>
+            <bean class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
+                <property name="objectMapper" ref="cmsObjectMapper"/>
+                <property name="supportedMediaTypes">
+                    <list>
+                        <value>application/json;charset=UTF-8</value>
+                    </list>
+                </property>
+            </bean>
+        </mvc:message-converters>
+    </mvc:annotation-driven>
+
+    <!-- 静态资源放行 -->
+    <mvc:resources mapping="/static/**" location="/static/"/>
+    <mvc:resources mapping="/uploads/**" location="file:${cms.upload.dir:./uploads}/,/uploads/"/>
+    <mvc:default-servlet-handler/>
+
+    <!-- 原生 JSP 视图解析器 -->
+    <bean class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+        <property name="prefix" value="/WEB-INF/views/"/>
+        <property name="suffix" value=".jsp"/>
+        <property name="order" value="1"/>
+    </bean>
+
+    <!-- 文件上传解析器（最大 100MB，满足 mp4 <= 100MB 需求） -->
+    <bean id="multipartResolver" class="org.springframework.web.multipart.commons.CommonsMultipartResolver">
+        <property name="defaultEncoding" value="UTF-8"/>
+        <property name="maxUploadSize" value="104857600"/>
+        <property name="maxInMemorySize" value="40960"/>
+    </bean>
+
+    <!-- 登录态拦截器 -->
+    <mvc:interceptors>
+        <mvc:interceptor>
+            <mvc:mapping path="/admin/**"/>
+            <mvc:mapping path="/api/admin/**"/>
+            <mvc:exclude-mapping path="/admin/login"/>
+            <mvc:exclude-mapping path="/admin/register"/>
+            <mvc:exclude-mapping path="/api/auth/**"/>
+            <mvc:exclude-mapping path="/static/**"/>
+            <mvc:exclude-mapping path="/uploads/**"/>
+            <ref bean="loginInterceptor"/>
+        </mvc:interceptor>
+    </mvc:interceptors>
+
+</beans>

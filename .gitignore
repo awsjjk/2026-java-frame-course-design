@@ -1,9 +1,28 @@
+# Maven
 target/
-logs/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+
+# IDE
 .idea/
 *.iml
-.env
-*.local.properties
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs & Uploads
+logs/
 *.log
-node_modules/
-dist/
+uploads/
+src/main/webapp/uploads/

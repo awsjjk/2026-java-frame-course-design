@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd">
+
+    <!-- 加载数据库与系统属性文件 -->
+    <context:property-placeholder location="classpath:db.properties" ignore-unresolvable="true"/>
+
+    <!-- Druid 数据源 -->
+    <bean id="dataSource" class="com.alibaba.druid.pool.DruidDataSource" init-method="init" destroy-method="close">
+        <property name="driverClassName" value="${jdbc.driver}"/>
+        <property name="url" value="${jdbc.url}"/>
+        <property name="username" value="${jdbc.username}"/>
+        <property name="password" value="${MYSQL_PASSWORD:${jdbc.password:}}"/>
+        <property name="initialSize" value="${druid.initialSize:5}"/>
+        <property name="minIdle" value="${druid.minIdle:5}"/>
+        <property name="maxActive" value="${druid.maxActive:20}"/>
+        <property name="maxWait" value="${druid.maxWait:60000}"/>
+        <property name="validationQuery" value="SELECT 1"/>
+        <property name="testWhileIdle" value="true"/>
+        <property name="testOnBorrow" value="false"/>
+        <property name="testOnReturn" value="false"/>
+    </bean>
+
+    <!-- MyBatis-Plus 公共配置 Bean（提供分页与乐观锁插件） -->
+    <bean id="mybatisPlusConfig" class="com.cms.common.config.MybatisPlusConfig"/>
+    <bean id="mybatisPlusInterceptor" factory-bean="mybatisPlusConfig" factory-method="mybatisPlusInterceptor"/>
+
+    <!-- MyBatis-Plus 自动填充处理器 -->
+    <bean id="cmsMetaObjectHandler" class="com.cms.common.config.CmsMetaObjectHandler"/>
+
+    <!-- MyBatis-Plus 全局配置 -->
+    <bean id="globalConfig" class="com.baomidou.mybatisplus.core.config.GlobalConfig">
+        <property name="metaObjectHandler" ref="cmsMetaObjectHandler"/>
+        <property name="dbConfig">
+            <bean class="com.baomidou.mybatisplus.core.config.GlobalConfig.DbConfig">
+                <property name="idType" value="AUTO"/>
+                <property name="logicDeleteField" value="isDeleted"/>
+                <property name="logicDeleteValue" value="1"/>
+                <property name="logicNotDeleteValue" value="0"/>
+            </bean>
+        </property>
+    </bean>
+
+    <!-- MyBatis 核心配置 -->
+    <bean id="mybatisConfiguration" class="com.baomidou.mybatisplus.core.MybatisConfiguration">
+        <property name="mapUnderscoreToCamelCase" value="true"/>
+        <property name="cacheEnabled" value="false"/>
+        <property name="logImpl" value="org.apache.ibatis.logging.slf4j.Slf4jImpl"/>
+    </bean>
+
+    <!-- MyBatis-Plus SqlSessionFactory -->
+    <bean id="sqlSessionFactory" class="com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean">
+        <property name="dataSource" ref="dataSource"/>
+        <property name="mapperLocations" value="classpath*:mapper/**/*.xml"/>
+        <property name="typeAliasesPackage"
+                  value="com.cms.system.entity,com.cms.system.vo,com.cms.content.entity,com.cms.content.vo,com.cms.portal.entity,com.cms.portal.vo,com.cms.interact.entity,com.cms.interact.vo"/>
+        <property name="configuration" ref="mybatisConfiguration"/>
+        <property name="globalConfig" ref="globalConfig"/>
+        <property name="plugins">
+            <array>
+                <ref bean="mybatisPlusInterceptor"/>
+            </array>
+        </property>
+    </bean>
+
+    <!-- Mapper 接口扫描（按 4 个业务模块独立包名扫描） -->
+    <bean class="org.mybatis.spring.mapper.MapperScannerConfigurer">
+        <property name="basePackage"
+                  value="com.cms.system.mapper,com.cms.content.mapper,com.cms.portal.mapper,com.cms.interact.mapper"/>
+        <property name="sqlSessionFactoryBeanName" value="sqlSessionFactory"/>
+    </bean>
+
+</beans>

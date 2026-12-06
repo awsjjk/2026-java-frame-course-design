@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.system.mapper.SysRoleMapper">
+
+    <select id="selectRolesByUserId" resultType="com.cms.system.entity.SysRole">
+        SELECT r.id, r.role_name, r.role_key, r.remark, r.create_time, r.update_time
+        FROM sys_role r
+        INNER JOIN sys_user_role ur ON r.id = ur.role_id
+        WHERE ur.user_id = #{userId}
+        ORDER BY r.id ASC
+    </select>
+
+    <!-- 消除用户分页列表 N+1 查询：单条 IN 联表批量拉取当前页全部用户的角色标签 -->
+    <select id="selectRolesByUserIds" resultType="com.cms.system.vo.UserRoleVO">
+        SELECT ur.user_id AS userId,
+               r.id AS roleId,
+               r.role_name AS roleName,
+               r.role_key AS roleKey
+        FROM sys_user_role ur
+        INNER JOIN sys_role r ON ur.role_id = r.id
+        WHERE ur.user_id IN
+        <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+            #{uid}
+        </foreach>
+        ORDER BY r.id ASC
+    </select>
+
+    <!-- 批量统计角色下绑定的未删除用户数 -->
+    <select id="selectUserCountsByRoleIds" resultType="com.cms.system.vo.RoleUserCountVO">
+        SELECT ur.role_id AS roleId,
+               COUNT(DISTINCT u.id) AS userCount
+        FROM sys_user_role ur
+        INNER JOIN sys_user u ON ur.user_id = u.id AND u.is_deleted = 0
+        WHERE ur.role_id IN
+        <foreach collection="roleIds" item="rid" open="(" separator="," close=")">
+            #{rid}
+        </foreach>
+        GROUP BY ur.role_id
+    </select>
+
+</mapper>
