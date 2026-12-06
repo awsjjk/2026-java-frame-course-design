@@ -1,0 +1,70 @@
+/* ==========================================================================
+ * Enterprise CMS 企业门户前台公共样式（纯原生响应式 CSS3）
+ * ========================================================================== */
+.portal-container {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 18px;
+}
+
+.portal-header {
+    background: #fff;
+    border-bottom: 1px solid var(--border-color);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.portal-header-inner {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.portal-logo {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--primary);
+    white-space: nowrap;
+}
+
+.portal-nav {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    overflow-x: auto;
+}
+
+.portal-nav a {
+    color: var(--text-main);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.portal-nav a:hover,
+.portal-nav a.active {
+    color: var(--primary);
+    text-decoration: none;
+}
+
+.portal-search {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.portal-footer {
+    margin-top: 48px;
+    padding: 28px 0;
+    background: #0f172a;
+    color: #94a3b8;
+    font-size: 13px;
+    text-align: center;
+}
+
+.portal-footer a {
+    color: #cbd5e1;
+}
