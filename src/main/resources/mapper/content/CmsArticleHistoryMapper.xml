@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.content.mapper.CmsArticleHistoryMapper">
+
+    <!-- 历史版本列表：按版本号倒序，列表不返回 content 大字段 -->
+    <select id="selectHistoryByArticleId" resultType="com.cms.content.vo.ArticleHistoryVO">
+        SELECT id,
+               article_id,
+               version_num,
+               title,
+               summary,
+               cover_url,
+               remark,
+               create_by,
+               create_time
+        FROM cms_article_history
+        WHERE article_id = #{articleId}
+        ORDER BY version_num DESC, id DESC
+    </select>
+
+    <!-- 当前最大版本号，用于生成下一个快照版本 -->
+    <select id="selectMaxVersionNum" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(version_num), 0)
+        FROM cms_article_history
+        WHERE article_id = #{articleId}
+    </select>
+
+</mapper>
