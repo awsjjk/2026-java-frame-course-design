@@ -183,6 +183,8 @@
                     actions += '<a class="link" href="' + window.CMS_CTX + '/admin/cms/articles/edit?id=' + item.id + '">编辑</a>';
                     if (Number(item.status) === 0 || Number(item.status) === 3) {
                         actions += ' <a class="link" href="javascript:void(0)" data-act="submit" data-id="' + item.id + '">提交审核</a>';
+                    } else if (Number(item.status) === 1) {
+                        actions += ' <a class="link" href="javascript:void(0)" data-act="withdraw" data-id="' + item.id + '">撤回审核</a>';
                     }
                     actions += ' <a class="link" href="' + window.CMS_CTX + '/admin/cms/articles/history?articleId=' + item.id + '">历史</a>';
                 }
@@ -262,6 +264,12 @@
             if (act === 'submit') {
                 apiPut('/api/admin/articles/' + id + '/submit', {}).then(function (res) {
                     CmsToast.success(res.msg || '已提交审核');
+                    loadArticles();
+                }).catch(function () {
+                });
+            } else if (act === 'withdraw') {
+                apiPut('/api/admin/articles/' + id + '/withdraw', {}).then(function (res) {
+                    CmsToast.success(res.msg || '已撤回审核');
                     loadArticles();
                 }).catch(function () {
                 });

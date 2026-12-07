@@ -124,6 +124,19 @@
           AND is_deleted = 0
     </update>
 
+    <!-- 带原状态 CAS 保护的状态流转，防止并发审核或重复提交/撤回 -->
+    <update id="updateStatusByIdIfMatch">
+        UPDATE cms_article
+        SET status = #{status},
+        <if test="publishTime != null">
+            publish_time = #{publishTime},
+        </if>
+            update_time = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND status = #{expectedStatus}
+    </update>
+
     <!-- 批量状态流转 -->
     <update id="batchUpdateStatus">
         UPDATE cms_article

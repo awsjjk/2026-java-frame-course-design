@@ -60,6 +60,14 @@ public interface CmsArticleMapper extends BaseMapper<CmsArticle> {
                          @Param("publishTime") LocalDateTime publishTime);
 
     /**
+     * 带原状态 CAS 校验的状态流转更新，防止并发审核或重复提交/撤回
+     */
+    int updateStatusByIdIfMatch(@Param("id") Long id,
+                                @Param("expectedStatus") Integer expectedStatus,
+                                @Param("status") Integer status,
+                                @Param("publishTime") LocalDateTime publishTime);
+
+    /**
      * 批量状态更新
      */
     int batchUpdateStatus(@Param("ids") List<Long> ids,

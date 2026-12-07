@@ -58,6 +58,11 @@ public interface ArticleService {
     void submitAudit(Long id);
 
     /**
+     * 撤回审核（待审核 → 草稿，允许作者修改后重新提交）
+     */
+    void withdrawAudit(Long id);
+
+    /**
      * 删除文章（逻辑删除进回收站）
      */
     void deleteArticle(Long id);
