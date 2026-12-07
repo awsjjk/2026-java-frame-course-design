@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.portal.mapper.CmsMediaMapper">
+
+    <!--
+      媒资引用检测：删除前确认素材是否仍被文章封面/正文或站点配置（Logo、轮播图）引用。
+      这里刻意不追加 a.is_deleted = 0，回收站中的文章同样算作引用，
+      避免“恢复回收站文章后封面图 404”的数据不一致问题。
+    -->
+    <select id="countArticleReferences" resultType="int">
+        SELECT COUNT(1)
+        FROM cms_article a
+        WHERE a.cover_url = #{fileUrl}
+           OR a.content LIKE CONCAT('%', #{fileUrl}, '%')
+    </select>
+
+    <select id="selectArticleRefTitles" resultType="string">
+        SELECT a.title
+        FROM cms_article a
+        WHERE a.cover_url = #{fileUrl}
+           OR a.content LIKE CONCAT('%', #{fileUrl}, '%')
+        ORDER BY a.id DESC
+        LIMIT 5
+    </select>
+
+    <select id="countSiteConfigReferences" resultType="int">
+        SELECT COUNT(1)
+        FROM cms_site_config sc
+        WHERE sc.type IN ('site', 'banner')
+          AND sc.config_value = #{fileUrl}
+    </select>
+
+</mapper>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.portal.mapper.CmsSiteConfigMapper">
+
+    <!-- 门户首页轮播图 / 公告条：仅取启用中的配置并按排序号升序 -->
+    <select id="selectActiveByType" resultType="com.cms.portal.entity.CmsSiteConfig">
+        SELECT id, config_key, config_value, type, title, link_url, sort_order, status, update_time
+        FROM cms_site_config
+        WHERE type = #{type}
+          AND status = 1
+        ORDER BY sort_order ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>
