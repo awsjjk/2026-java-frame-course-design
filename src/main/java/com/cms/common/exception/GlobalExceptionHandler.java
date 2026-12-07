@@ -52,7 +52,7 @@ public class GlobalExceptionHandler {
         FieldError fieldError = e.getBindingResult().getFieldError();
         String msg = fieldError != null ? fieldError.getDefaultMessage() : ResultCode.BAD_REQUEST.getMsg();
         log.warn("参数校验失败 [{}]: {}", request.getRequestURI(), msg);
-        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg, "error/500");
+        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg);
     }
 
     /**
@@ -65,7 +65,7 @@ public class GlobalExceptionHandler {
         FieldError fieldError = e.getBindingResult().getFieldError();
         String msg = fieldError != null ? fieldError.getDefaultMessage() : ResultCode.BAD_REQUEST.getMsg();
         log.warn("参数绑定失败 [{}]: {}", request.getRequestURI(), msg);
-        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg, "error/500");
+        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg);
     }
 
     /**
@@ -78,7 +78,7 @@ public class GlobalExceptionHandler {
         Set<ConstraintViolation<?>> violations = e.getConstraintViolations();
         String msg = violations.isEmpty() ? ResultCode.BAD_REQUEST.getMsg() : violations.iterator().next().getMessage();
         log.warn("约束校验失败 [{}]: {}", request.getRequestURI(), msg);
-        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg, "error/500");
+        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg);
     }
 
     /**
@@ -104,7 +104,7 @@ public class GlobalExceptionHandler {
                                         HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         log.warn("越权访问被拦截 [{}]: {}", request.getRequestURI(), e.getMessage());
-        return renderError(request, response, ResultCode.FORBIDDEN.getCode(), e.getMessage(), "error/403");
+        return renderError(request, response, ResultCode.FORBIDDEN.getCode(), e.getMessage());
     }
 
     /**
@@ -115,7 +115,7 @@ public class GlobalExceptionHandler {
                                              HttpServletRequest request,
                                              HttpServletResponse response) throws IOException {
         log.warn("乐观锁并发冲突 [{}]: {}", request.getRequestURI(), e.getMessage());
-        return renderError(request, response, ResultCode.CONFLICT.getCode(), e.getMessage(), "error/500");
+        return renderError(request, response, ResultCode.CONFLICT.getCode(), e.getMessage());
     }
 
     /**
@@ -126,8 +126,7 @@ public class GlobalExceptionHandler {
                                                 HttpServletRequest request,
                                                 HttpServletResponse response) throws IOException {
         log.warn("业务异常 [{}]: {}", request.getRequestURI(), e.getMessage());
-        String view = e.getCode() == 404 ? "error/404" : (e.getCode() == 403 ? "error/403" : "error/500");
-        return renderError(request, response, e.getCode(), e.getMessage(), view);
+        return renderError(request, response, e.getCode(), e.getMessage());
     }
 
     /**
@@ -137,7 +136,7 @@ public class GlobalExceptionHandler {
     public ModelAndView handleNotFound(NoHandlerFoundException e,
                                        HttpServletRequest request,
                                        HttpServletResponse response) throws IOException {
-        return renderError(request, response, ResultCode.NOT_FOUND.getCode(), "请求的资源不存在: " + e.getRequestURL(), "error/404");
+        return renderError(request, response, ResultCode.NOT_FOUND.getCode(), "请求的资源不存在: " + e.getRequestURL());
     }
 
     /**
@@ -166,7 +165,7 @@ public class GlobalExceptionHandler {
             msg = e.getMessage();
         }
         log.warn("客户端请求异常 [{}]: {}", request.getRequestURI(), msg);
-        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg, "error/500");
+        return renderError(request, response, ResultCode.BAD_REQUEST.getCode(), msg);
     }
 
     /**
@@ -177,24 +176,25 @@ public class GlobalExceptionHandler {
                                                HttpServletRequest request,
                                                HttpServletResponse response) throws IOException {
         log.error("系统未捕获异常 [{}]", request.getRequestURI(), e);
-        return renderError(request, response, ResultCode.INTERNAL_ERROR.getCode(), ResultCode.INTERNAL_ERROR.getMsg(), "error/500");
+        return renderError(request, response, ResultCode.INTERNAL_ERROR.getCode(), ResultCode.INTERNAL_ERROR.getMsg());
     }
 
     private ModelAndView renderError(HttpServletRequest request,
                                      HttpServletResponse response,
                                      int code,
-                                     String msg,
-                                     String errorView) throws IOException {
+                                     String msg) throws IOException {
         if (SessionUtil.isApiOrAjaxRequest(request)) {
             int httpStatus = (code >= 400 && code < 600) ? code : HttpServletResponse.SC_OK;
             writeJson(response, httpStatus, Result.fail(code, msg));
             return null;
         }
-        response.setStatus(code >= 400 && code < 600 ? code : HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        ModelAndView mav = new ModelAndView(errorView);
-        mav.addObject("errorCode", code);
-        mav.addObject("errorMsg", msg);
-        return mav;
+        // 页面请求：把错误码与提示放入请求域后交由容器按 web.xml 的 <error-page> 渲染错误页。
+        // 不能采用“response.setStatus + 转发到 error/xxx.jsp 视图”的写法：容器会把该状态视为
+        // 需要错误分派的错误状态，在响应已提交时再次分派错误页，最终把 403/404 覆盖成 500。
+        request.setAttribute("errorCode", code);
+        request.setAttribute("errorMsg", msg);
+        response.sendError(code, msg);
+        return null;
     }
 
     private void writeJson(HttpServletResponse response, int httpStatus, Result<?> body) throws IOException {
