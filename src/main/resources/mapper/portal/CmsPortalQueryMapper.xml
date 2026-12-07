@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.portal.mapper.CmsPortalQueryMapper">
+
+    <!--
+      门户可见文章的统一过滤条件（SQL 片段复用）：
+      1. a.is_deleted = 0        未进入回收站
+      2. a.status = 2            仅已发布（草稿/待审/驳回/定时待发/已下架均不可见）
+      3. c.status = 1            所属分类必须处于启用状态（分类禁用即门户隐藏）
+      4. publish_time <= NOW()   发布时间已到
+      5. expire_time 未过期      到期但尚未被定时任务下架的文章同样不展示
+    -->
+    <sql id="publishedFrom">
+        FROM cms_article a
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        LEFT JOIN sys_user u ON u.id = a.author_id
+        WHERE a.is_deleted = 0
+          AND a.status = 2
+          AND c.status = 1
+          AND a.publish_time IS NOT NULL
+          AND a.publish_time &lt;= NOW()
+          AND (a.expire_time IS NULL OR a.expire_time &gt; NOW())
+    </sql>
+
+    <!-- 列表列：联表带出分类名与作者昵称，且不含 content 大字段 -->
+    <sql id="articleListColumns">
+        a.id,
+        a.title,
+        a.summary,
+        a.cover_url,
+        a.category_id,
+        c.name AS category_name,
+        u.nickname AS author_name,
+        a.is_top,
+        a.view_count,
+        a.publish_time,
+        a.tags,
+        DATE_FORMAT(a.publish_time, '%Y-%m-%d %H:%i') AS publish_time_text
+    </sql>
+
+    <!-- 门户列表排序：最新 / 最热 / 置顶优先，全部由后端白名单 switch 决定，不接受前端拼接 ORDER BY -->
+    <sql id="articleOrderBy">
+        <choose>
+            <when test="sort == 'hot'">
+                ORDER BY a.view_count DESC, a.id DESC
+            </when>
+            <when test="sort == 'top'">
+                ORDER BY a.is_top DESC, a.publish_time DESC, a.id DESC
+            </when>
+            <otherwise>
+                ORDER BY a.publish_time DESC, a.id DESC
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 一次性拉取全部启用分类，Service 层 O(N) 内存建树，避免递归查库 N+1 -->
+    <select id="selectEnabledCategories" resultType="com.cms.portal.vo.PortalCategoryVO">
+        SELECT id, parent_id, name, description
+        FROM cms_category
+        WHERE status = 1
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <!-- 门户分页检索：分类（含子分类）+ 关键词 + 多维排序 -->
+    <select id="selectPublishedArticlePage" resultType="com.cms.portal.vo.PortalArticleVO">
+        SELECT
+        <include refid="articleListColumns"/>
+        <include refid="publishedFrom"/>
+        <if test="categoryIds != null and categoryIds.size() > 0">
+            AND a.category_id IN
+            <foreach collection="categoryIds" item="categoryId" open="(" separator="," close=")">
+                #{categoryId}
+            </foreach>
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                a.title LIKE CONCAT('%', #{keyword}, '%')
+                OR a.summary LIKE CONCAT('%', #{keyword}, '%')
+                OR a.tags LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        <include refid="articleOrderBy"/>
+    </select>
+
+    <!-- 首页栏目：置顶推荐（isTop=1）/ 最新动态 / 热门排行共用 -->
+    <select id="selectPublishedArticles" resultType="com.cms.portal.vo.PortalArticleVO">
+        SELECT
+        <include refid="articleListColumns"/>
+        <include refid="publishedFrom"/>
+        <if test="isTop != null">
+            AND a.is_top = #{isTop}
+        </if>
+        <include refid="articleOrderBy"/>
+        LIMIT #{limit}
+    </select>
+
+    <!-- 详情页：按主键读取正文（唯一检索 content 大字段的语句） -->
+    <select id="selectPublishedArticleDetail" resultType="com.cms.portal.vo.PortalArticleDetailVO">
+        SELECT
+        <include refid="articleListColumns"/>,
+        a.content
+        <include refid="publishedFrom"/>
+        AND a.id = #{id}
+    </select>
+
+    <!-- 浏览量原子自增，避免“先查询再更新”造成的并发丢失 -->
+    <update id="incrementViewCount">
+        UPDATE cms_article
+        SET view_count = view_count + 1
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 上一篇 / 下一篇：以发布时间的复合条件定位，同一发布时间下用 id 兜底保证稳定 -->
+    <select id="selectAdjacentArticle" resultType="com.cms.portal.vo.PortalArticleNavVO">
+        SELECT a.id, a.title
+        <include refid="publishedFrom"/>
+        <choose>
+            <when test="direction == 'prev'">
+                AND (
+                    a.publish_time &lt; #{publishTime}
+                    OR (a.publish_time = #{publishTime} AND a.id &lt; #{id})
+                )
+                ORDER BY a.publish_time DESC, a.id DESC
+            </when>
+            <otherwise>
+                AND (
+                    a.publish_time &gt; #{publishTime}
+                    OR (a.publish_time = #{publishTime} AND a.id &gt; #{id})
+                )
+                ORDER BY a.publish_time ASC, a.id ASC
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <select id="countPublishedArticles" resultType="long">
+        SELECT COUNT(1)
+        <include refid="publishedFrom"/>
+    </select>
+
+</mapper>
