@@ -221,9 +221,14 @@ public class CmsSiteConfigServiceImpl implements CmsSiteConfigService {
             }
         }
 
+        String linkUrl = StringUtils.hasText(dto.getLinkUrl()) ? dto.getLinkUrl().trim() : null;
+        if (linkUrl != null) {
+            validateSafeUrl(linkUrl, "跳转链接");
+        }
+
         config.setTitle(dto.getTitle().trim());
         config.setConfigValue(value);
-        config.setLinkUrl(StringUtils.hasText(dto.getLinkUrl()) ? dto.getLinkUrl().trim() : null);
+        config.setLinkUrl(linkUrl);
         config.setSortOrder(dto.getSortOrder() == null ? 0 : dto.getSortOrder());
         config.setStatus(dto.getStatus() == null ? 1 : dto.getStatus());
     }
@@ -274,12 +279,21 @@ public class CmsSiteConfigServiceImpl implements CmsSiteConfigService {
         if (!StringUtils.hasText(url)) {
             throw new BusinessException(label + "地址不能为空");
         }
+        validateSafeUrl(url, label + "地址");
+    }
+
+    /**
+     * 通用 URL 安全校验：仅允许单 "/" 开头站内路径或 http(s) 绝对地址，杜绝 javascript:/data:/协议相对外链
+     */
+    private void validateSafeUrl(String url, String label) {
         if (url.length() > MAX_URL_LENGTH) {
-            throw new BusinessException(label + "地址不能超过 " + MAX_URL_LENGTH + " 个字符");
+            throw new BusinessException(label + "不能超过 " + MAX_URL_LENGTH + " 个字符");
         }
-        boolean safe = url.startsWith("/") || url.startsWith("http://") || url.startsWith("https://");
-        if (!safe) {
-            throw new BusinessException(label + "必须是站内路径（/ 开头）或 http(s) 图片地址");
+        String lower = url.toLowerCase();
+        boolean isSafeRelative = url.startsWith("/") && !url.startsWith("//");
+        boolean isHttp = lower.startsWith("http://") || lower.startsWith("https://");
+        if (!isSafeRelative && !isHttp) {
+            throw new BusinessException(label + "必须是站内路径（单 / 开头）或 http(s) 地址");
         }
     }
 

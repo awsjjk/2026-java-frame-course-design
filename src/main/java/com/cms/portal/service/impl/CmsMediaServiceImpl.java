@@ -5,8 +5,11 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cms.common.constant.ResultCode;
 import com.cms.common.exception.BusinessException;
+import com.cms.common.exception.ForbiddenException;
+import com.cms.common.model.LoginUser;
 import com.cms.common.result.PageResult;
 import com.cms.common.util.Md5Util;
+import com.cms.common.util.SessionUtil;
 import com.cms.portal.constant.MediaType;
 import com.cms.portal.constant.PortalConstants;
 import com.cms.portal.entity.CmsMedia;
@@ -22,6 +25,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,6 +39,8 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -189,11 +196,12 @@ public class CmsMediaServiceImpl implements CmsMediaService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteMedia(Long id) {
         CmsMedia media = requireMedia(id);
+        assertCanDelete(media);
         MediaReferenceVO reference = buildReference(media);
         assertNotReferenced(reference);
 
         cmsMediaMapper.deleteById(id);
-        removeStoredFile(media.getFilePath());
+        scheduleRemoveStoredFiles(Collections.singletonList(media.getFilePath()));
         log.info("媒资删除成功: id={}, name={}", id, media.getFileName());
     }
 
@@ -203,15 +211,17 @@ public class CmsMediaServiceImpl implements CmsMediaService {
         if (ids == null || ids.isEmpty()) {
             throw new BusinessException("请选择需要删除的素材");
         }
-        if (ids.size() > MAX_BATCH_DELETE) {
+        List<Long> uniqueIds = new ArrayList<>(new LinkedHashSet<>(ids));
+        if (uniqueIds.size() > MAX_BATCH_DELETE) {
             throw new BusinessException("单次最多删除 " + MAX_BATCH_DELETE + " 个素材");
         }
 
-        // 先整体检测引用，任一素材被引用则整批拒绝，保证批量操作原子性
+        // 先整体校验权限与引用，任一素材无权删除或仍被引用则整批拒绝，保证批量操作原子性
         List<String> blocked = new ArrayList<>();
         List<CmsMedia> deletable = new ArrayList<>();
-        for (Long id : ids) {
+        for (Long id : uniqueIds) {
             CmsMedia media = requireMedia(id);
+            assertCanDelete(media);
             MediaReferenceVO reference = buildReference(media);
             if (reference.isReferenced()) {
                 blocked.add(String.format("《%s》被引用 %d 处", media.getFileName(), reference.getTotalCount()));
@@ -223,14 +233,54 @@ public class CmsMediaServiceImpl implements CmsMediaService {
             throw new BusinessException("以下素材仍被引用，无法删除：" + String.join("；", blocked));
         }
 
+        List<String> filePaths = new ArrayList<>(deletable.size());
         for (CmsMedia media : deletable) {
             cmsMediaMapper.deleteById(media.getId());
-            removeStoredFile(media.getFilePath());
+            filePaths.add(media.getFilePath());
         }
+        scheduleRemoveStoredFiles(filePaths);
         log.info("媒资批量删除成功: 共 {} 个", deletable.size());
     }
 
     // ===================== 内部方法 =====================
+
+    /**
+     * 数据隔离校验：超级管理员与主编可删除全部未引用素材，内容编辑仅允许删除本人上传的素材
+     */
+    private void assertCanDelete(CmsMedia media) {
+        LoginUser loginUser = SessionUtil.requireLoginUser();
+        if (loginUser.isChiefOrAdmin()) {
+            return;
+        }
+        if (!StringUtils.hasText(media.getCreateBy())
+                || !media.getCreateBy().equals(loginUser.getUsername())) {
+            throw new ForbiddenException("权限不足，仅允许删除本人上传的素材：《" + media.getFileName() + "》");
+        }
+    }
+
+    /**
+     * 事务提交后再清理磁盘文件，避免数据库回滚时物理文件已被删除导致破图
+     */
+    private void scheduleRemoveStoredFiles(List<String> relativePaths) {
+        if (relativePaths == null || relativePaths.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            List<String> pathsCopy = new ArrayList<>(relativePaths);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    for (String path : pathsCopy) {
+                        removeStoredFile(path);
+                    }
+                }
+            });
+        } else {
+            for (String path : relativePaths) {
+                removeStoredFile(path);
+            }
+        }
+    }
 
     /**
      * 查询素材，不存在时抛出 404 业务异常
