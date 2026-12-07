@@ -88,6 +88,7 @@
                                 <button type="button" class="btn btn-sm" data-cmd="formatBlock" data-value="h3">小标题</button>
                                 <button type="button" class="btn btn-sm" data-cmd="formatBlock" data-value="p">正文</button>
                                 <button type="button" class="btn btn-sm" id="btnInsertLink">链接</button>
+                                <button type="button" class="btn btn-sm" id="btnInsertImage">插入图片</button>
                             </div>
                             <div class="editor-area" id="articleContent" contenteditable="true"
                                  data-placeholder="在此输入正文，支持加粗、斜体、列表与小标题"></div>
@@ -111,8 +112,11 @@
 
                         <div class="form-group">
                             <label for="articleCover">封面图地址</label>
-                            <input type="text" class="form-control" id="articleCover" maxlength="255"
-                                   placeholder="可粘贴媒资库图片地址">
+                            <div style="display:flex;gap:8px;align-items:center;">
+                                <input type="text" class="form-control" id="articleCover" maxlength="255"
+                                       placeholder="可粘贴或从媒资库选择图片地址">
+                                <button type="button" class="btn btn-sm" id="btnPickCover" style="white-space:nowrap;">选图</button>
+                            </div>
                             <span class="form-tip">留空则列表使用占位图</span>
                         </div>
 
@@ -161,7 +165,7 @@
         var statusBadge = document.getElementById('articleStatusBadge');
 
         function loadCategories() {
-            apiGet('/api/admin/categories', { onlyEnabled: true }).then(function (res) {
+            return apiGet('/api/admin/categories', { onlyEnabled: true }).then(function (res) {
                 var tree = res.data || [];
                 var options = ['<option value="">请选择分类</option>'];
                 (function walk(nodes, depth) {
@@ -286,6 +290,36 @@
             }
             contentEl.focus();
             document.execCommand('createLink', false, url);
+        });
+
+        // 对接模块三媒资选图弹窗（/admin/cms/media/picker）
+        var pickerTarget = 'cover';
+        function openMediaPicker(target) {
+            pickerTarget = target;
+            window.open(window.CMS_CTX + '/admin/cms/media/picker', 'cmsMediaPicker', 'width=960,height=680');
+        }
+
+        window.CmsMediaPicker = {
+            onSelect: function (payload) {
+                if (!payload || !payload.url) {
+                    return;
+                }
+                if (pickerTarget === 'content') {
+                    contentEl.focus();
+                    document.execCommand('insertImage', false, payload.url);
+                    CmsToast.success('已插入媒资图片');
+                } else {
+                    coverEl.value = payload.url;
+                    CmsToast.success('已选择封面图');
+                }
+            }
+        };
+
+        document.getElementById('btnPickCover').addEventListener('click', function () {
+            openMediaPicker('cover');
+        });
+        document.getElementById('btnInsertImage').addEventListener('click', function () {
+            openMediaPicker('content');
         });
 
         document.getElementById('btnSaveDraft').addEventListener('click', function () {

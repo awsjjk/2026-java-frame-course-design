@@ -103,6 +103,17 @@ public class ArticleApiController {
         return Result.ok("已提交审核，等待主编处理", null);
     }
 
+    /**
+     * 撤回审核（待审核 → 草稿）
+     */
+    @PutMapping("/{id}/withdraw")
+    @RequiresPerm("cms:article:edit")
+    @Log(module = "内容管理", action = "撤回审核")
+    public Result<Void> withdraw(@PathVariable("id") Long id) {
+        articleService.withdrawAudit(id);
+        return Result.ok("已撤回审核，文章恢复为草稿状态", null);
+    }
+
     @PostMapping("/batch-publish")
     @RequiresPerm("cms:article:batch")
     @Log(module = "内容管理", action = "批量发布文章")

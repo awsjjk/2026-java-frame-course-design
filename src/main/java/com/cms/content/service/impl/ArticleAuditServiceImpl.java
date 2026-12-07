@@ -39,6 +39,9 @@ public class ArticleAuditServiceImpl implements ArticleAuditService {
     /** 审核权限标识 */
     private static final String PERM_AUDIT = "cms:article:audit";
 
+    /** cms_article_history.remark 列最大长度（VARCHAR(200)） */
+    private static final int MAX_HISTORY_REMARK_LENGTH = 200;
+
     @Autowired
     private CmsArticleMapper cmsArticleMapper;
 
@@ -85,7 +88,8 @@ public class ArticleAuditServiceImpl implements ArticleAuditService {
                 : ArticleStatusEnum.PUBLISHED.getCode();
         LocalDateTime effectivePublishTime = scheduled ? publishTime : now;
 
-        int rows = cmsArticleMapper.updateStatusById(articleId, targetStatus, effectivePublishTime);
+        int rows = cmsArticleMapper.updateStatusByIdIfMatch(
+                articleId, ArticleStatusEnum.PENDING_AUDIT.getCode(), targetStatus, effectivePublishTime);
         if (rows == 0) {
             throw new BusinessException("文章状态已变化，可能已被其他审核员处理");
         }
@@ -103,7 +107,8 @@ public class ArticleAuditServiceImpl implements ArticleAuditService {
         }
         CmsArticle article = requirePendingArticle(articleId);
 
-        int rows = cmsArticleMapper.updateStatusById(articleId, ArticleStatusEnum.REJECTED.getCode(), null);
+        int rows = cmsArticleMapper.updateStatusByIdIfMatch(
+                articleId, ArticleStatusEnum.PENDING_AUDIT.getCode(), ArticleStatusEnum.REJECTED.getCode(), null);
         if (rows == 0) {
             throw new BusinessException("文章状态已变化，可能已被其他审核员处理");
         }
@@ -152,9 +157,19 @@ public class ArticleAuditServiceImpl implements ArticleAuditService {
         history.setSummary(current.getSummary());
         history.setCoverUrl(current.getCoverUrl());
         history.setContent(current.getContent());
-        history.setRemark(remark);
+        history.setRemark(truncateHistoryRemark(remark));
         history.setCreateBy(SessionUtil.getCurrentUsernameOrSystem());
         cmsArticleHistoryMapper.insert(history);
+    }
+
+    /**
+     * 截断历史快照备注，避免 500 字驳回理由写入 VARCHAR(200) 触发 SQL 截断异常
+     */
+    private String truncateHistoryRemark(String remark) {
+        if (remark == null || remark.length() <= MAX_HISTORY_REMARK_LENGTH) {
+            return remark;
+        }
+        return remark.substring(0, MAX_HISTORY_REMARK_LENGTH - 3) + "...";
     }
 
     private void assertAuditPermission() {

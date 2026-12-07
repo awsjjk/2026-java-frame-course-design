@@ -58,6 +58,10 @@ public class ArticleServiceImpl implements ArticleService {
 
     private static final String DEFAULT_ORDER_BY = "a.is_top DESC, a.publish_time DESC, a.id DESC";
 
+    private static final int MAX_COVER_URL_LENGTH = 255;
+
+    private static final int MAX_HISTORY_REMARK_LENGTH = 200;
+
     /** 允许批量下架 / 删除的状态 */
     private static final Set<Integer> OFFLINE_ALLOWED = new HashSet<>();
 
@@ -120,10 +124,12 @@ public class ArticleServiceImpl implements ArticleService {
     public Long createArticle(ArticleSaveDTO dto) {
         assertCategorySelectable(dto.getCategoryId());
 
+        String coverUrl = normalizeSafeCoverUrl(dto.getCoverUrl());
+
         CmsArticle article = new CmsArticle();
         article.setTitle(dto.getTitle().trim());
         article.setSummary(trimToNull(dto.getSummary()));
-        article.setCoverUrl(trimToNull(dto.getCoverUrl()));
+        article.setCoverUrl(coverUrl);
         article.setContent(XssUtil.cleanRichHtml(dto.getContent()));
         article.setCategoryId(dto.getCategoryId());
         article.setTags(trimToNull(dto.getTags()));
@@ -159,11 +165,13 @@ public class ArticleServiceImpl implements ArticleService {
                 || existing.getStatus() == ArticleStatusEnum.SCHEDULED.getCode()
                 || existing.getStatus() == ArticleStatusEnum.OFFLINE.getCode());
 
+        String coverUrl = normalizeSafeCoverUrl(dto.getCoverUrl());
+
         CmsArticle update = new CmsArticle();
         update.setId(id);
         update.setTitle(dto.getTitle().trim());
         update.setSummary(trimToNull(dto.getSummary()));
-        update.setCoverUrl(trimToNull(dto.getCoverUrl()));
+        update.setCoverUrl(coverUrl);
         update.setContent(XssUtil.cleanRichHtml(dto.getContent()));
         update.setCategoryId(dto.getCategoryId());
         update.setTags(trimToNull(dto.getTags()));
@@ -197,11 +205,29 @@ public class ArticleServiceImpl implements ArticleService {
         if (!StringUtils.hasText(existing.getContent())) {
             throw new BusinessException("文章正文为空，无法提交审核");
         }
-        int rows = cmsArticleMapper.updateStatusById(id, ArticleStatusEnum.PENDING_AUDIT.getCode(), null);
+        int rows = cmsArticleMapper.updateStatusByIdIfMatch(
+                id, status, ArticleStatusEnum.PENDING_AUDIT.getCode(), null);
         if (rows == 0) {
             throw new BusinessException("文章状态已变化，请刷新后重试");
         }
         saveHistory(id, "提交审核");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void withdrawAudit(Long id) {
+        CmsArticle existing = requireArticle(id);
+        assertOwnership(existing);
+        Integer status = existing.getStatus();
+        if (status == null || status != ArticleStatusEnum.PENDING_AUDIT.getCode()) {
+            throw new BusinessException("只有待审核状态的文章可以撤回");
+        }
+        int rows = cmsArticleMapper.updateStatusByIdIfMatch(
+                id, ArticleStatusEnum.PENDING_AUDIT.getCode(), ArticleStatusEnum.DRAFT.getCode(), null);
+        if (rows == 0) {
+            throw new BusinessException("文章状态已变化，可能已被审核员处理，请刷新后重试");
+        }
+        saveHistory(id, "撤回审核");
     }
 
     @Override
@@ -455,9 +481,36 @@ public class ArticleServiceImpl implements ArticleService {
         history.setSummary(current.getSummary());
         history.setCoverUrl(current.getCoverUrl());
         history.setContent(current.getContent());
-        history.setRemark(remark);
+        history.setRemark(truncateHistoryRemark(remark));
         history.setCreateBy(SessionUtil.getCurrentUsernameOrSystem());
         cmsArticleHistoryMapper.insert(history);
+    }
+
+    /**
+     * 封面图 URL 安全校验：仅允许单 "/" 开头站内路径或 http(s) 地址，杜绝 javascript:/data:/协议相对外链
+     */
+    private String normalizeSafeCoverUrl(String rawCoverUrl) {
+        String url = trimToNull(rawCoverUrl);
+        if (url == null) {
+            return null;
+        }
+        if (url.length() > MAX_COVER_URL_LENGTH) {
+            throw new BusinessException("封面图地址不能超过 " + MAX_COVER_URL_LENGTH + " 个字符");
+        }
+        String lower = url.toLowerCase();
+        boolean isSafeRelative = url.startsWith("/") && !url.startsWith("//");
+        boolean isHttp = lower.startsWith("http://") || lower.startsWith("https://");
+        if (!isSafeRelative && !isHttp) {
+            throw new BusinessException("封面图地址必须是站内路径（单 / 开头）或 http(s) 地址");
+        }
+        return url;
+    }
+
+    private String truncateHistoryRemark(String remark) {
+        if (remark == null || remark.length() <= MAX_HISTORY_REMARK_LENGTH) {
+            return remark;
+        }
+        return remark.substring(0, MAX_HISTORY_REMARK_LENGTH - 3) + "...";
     }
 
     private ArticleHistoryVO toHistoryVO(CmsArticleHistory history) {

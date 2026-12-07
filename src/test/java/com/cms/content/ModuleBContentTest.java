@@ -353,6 +353,12 @@ public class ModuleBContentTest {
                 captured.put("publishTime", args[2]);
                 return 1;
             }
+            if (captured != null && "updateStatusByIdIfMatch".equals(name) && args != null && args.length == 4) {
+                captured.put("expectedStatus", args[1]);
+                captured.put("status", args[2]);
+                captured.put("publishTime", args[3]);
+                return 1;
+            }
             Class<?> returnType = method.getReturnType();
             if (returnType == int.class) {
                 return 0;
