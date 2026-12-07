@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.content.mapper.CmsAuditRecordMapper">
+
+    <!-- 审核时间线：联表带出审核人昵称，按审核时间升序 -->
+    <select id="selectAuditRecordsByArticleId" resultType="com.cms.content.vo.AuditRecordVO">
+        SELECT r.id,
+               r.article_id,
+               r.auditor_id,
+               u.nickname AS auditor_name,
+               r.audit_result,
+               r.remark,
+               r.audit_time
+        FROM cms_audit_record r
+        LEFT JOIN sys_user u ON u.id = r.auditor_id
+        WHERE r.article_id = #{articleId}
+        ORDER BY r.audit_time ASC, r.id ASC
+    </select>
+
+</mapper>
