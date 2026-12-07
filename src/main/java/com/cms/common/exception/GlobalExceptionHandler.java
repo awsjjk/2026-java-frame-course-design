@@ -191,9 +191,10 @@ public class GlobalExceptionHandler {
         // 页面请求：把错误码与提示放入请求域后交由容器按 web.xml 的 <error-page> 渲染错误页。
         // 不能采用“response.setStatus + 转发到 error/xxx.jsp 视图”的写法：容器会把该状态视为
         // 需要错误分派的错误状态，在响应已提交时再次分派错误页，最终把 403/404 覆盖成 500。
-        request.setAttribute("errorCode", code);
+        int httpStatus = (code >= 400 && code < 600) ? code : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+        request.setAttribute("errorCode", httpStatus);
         request.setAttribute("errorMsg", msg);
-        response.sendError(code, msg);
+        response.sendError(httpStatus, msg);
         return null;
     }
 
