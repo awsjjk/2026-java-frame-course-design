@@ -21,7 +21,7 @@
               data-recycle-manage="${sessionScope.CMS_LOGIN_USER.admin || sessionScope.CMS_USER_PERMS.contains('cms:recycle:manage')}">
             <button type="button" class="btn btn-default d-mobile-menu" id="d-menu" aria-expanded="false">后台菜单</button>
             <nav class="d-nav" aria-label="互动模块导航">
-                <c:if test="${sessionScope.CMS_LOGIN_USER.admin || sessionScope.CMS_USER_PERMS.contains('cms:dashboard:view')}"><a href="${ctx}/admin/interact/dashboard">内容看板</a></c:if>
+                <c:if test="${sessionScope.CMS_LOGIN_USER.admin || sessionScope.CMS_USER_PERMS.contains('cms:dashboard:view')}"><a href="${ctx}/admin/dashboard">内容看板</a></c:if>
                 <c:if test="${sessionScope.CMS_LOGIN_USER.admin || sessionScope.CMS_USER_PERMS.contains('cms:comment:list')}"><a href="${ctx}/admin/cms/comments">评论管理</a></c:if>
                 <c:if test="${sessionScope.CMS_LOGIN_USER.admin || sessionScope.CMS_USER_PERMS.contains('cms:sensitive:list')}"><a href="${ctx}/admin/cms/sensitive">敏感词库</a></c:if>
                 <c:if test="${sessionScope.CMS_LOGIN_USER.admin || sessionScope.CMS_USER_PERMS.contains('cms:recycle:list')}"><a href="${ctx}/admin/cms/recycle">内容回收站</a></c:if>

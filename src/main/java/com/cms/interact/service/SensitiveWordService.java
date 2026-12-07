@@ -9,6 +9,8 @@ import com.cms.interact.dto.SensitiveSaveDTO;
 import com.cms.interact.entity.CmsSensitiveWord;
 import com.cms.interact.mapper.SensitiveWordMapper;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** D 模块维护的双 DFA 快照：先扫描全部拦截词，避免长替换词掩盖短拦截词。 */
 @Service
 public class SensitiveWordService implements InitializingBean {
+  private static final Logger LOG = LoggerFactory.getLogger(SensitiveWordService.class);
   private final SensitiveWordMapper mapper;
   private final TransactionTemplate refreshTransaction;
   private volatile Snapshot snapshot = new Snapshot(new DfaFilterUtil(), new DfaFilterUtil());
@@ -38,7 +41,11 @@ public class SensitiveWordService implements InitializingBean {
 
   @Override
   public void afterPropertiesSet() {
-    reload();
+    try {
+      reload();
+    } catch (Exception ex) {
+      LOG.warn("启动阶段加载敏感词库失败，已降级为空规则快照，待数据库就绪后自动刷新: {}", ex.getMessage());
+    }
   }
 
   public synchronized void reload() {

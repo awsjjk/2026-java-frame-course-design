@@ -46,11 +46,16 @@ public interface InteractMapper {
   int offlineDue(@Param("now") LocalDateTime now);
 
   DashboardStatsVO counters(
-      @Param("today") LocalDateTime today, @Param("tomorrow") LocalDateTime tomorrow);
+      @Param("today") LocalDateTime today,
+      @Param("tomorrow") LocalDateTime tomorrow,
+      @Param("authorId") Long authorId);
 
-  List<CountPointVO> trend(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+  List<CountPointVO> trend(
+      @Param("start") LocalDateTime start,
+      @Param("end") LocalDateTime end,
+      @Param("authorId") Long authorId);
 
-  List<CountPointVO> categories();
+  List<CountPointVO> categories(@Param("authorId") Long authorId);
 
-  List<HotArticleVO> hotArticles();
+  List<HotArticleVO> hotArticles(@Param("authorId") Long authorId);
 }

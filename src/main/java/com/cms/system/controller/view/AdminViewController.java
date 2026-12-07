@@ -35,8 +35,9 @@ public class AdminViewController {
     @GetMapping({"", "/", "/dashboard"})
     public String dashboardPage(Model model) {
         model.addAttribute("activeMenu", "/admin/dashboard");
-        model.addAttribute("pageTitle", "数据看板");
-        return "admin/dashboard";
+        model.addAttribute("pageTitle", "内容数据看板");
+        model.addAttribute("interactScreen", "dashboard");
+        return "interact/workspace";
     }
 
     @GetMapping("/sys/users")

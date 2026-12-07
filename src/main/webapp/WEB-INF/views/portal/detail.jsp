@@ -11,6 +11,7 @@
     <title><c:out value="${article.title}"/> - <c:out value="${siteConfig.site_name}"/></title>
     <link rel="stylesheet" href="${ctx}/static/css/common.css">
     <link rel="stylesheet" href="${ctx}/static/css/portal.css">
+    <link rel="stylesheet" href="${ctx}/static/interact/interact.css">
 </head>
 <body>
 <jsp:include page="/WEB-INF/views/common/portal-header.jsp"/>
@@ -87,69 +88,19 @@
     </article>
 
     <%--
-      评论互动区挂载点：详情页负责提供文章上下文与容器，
-      评论列表与发表能力由模块四（互动与回收）通过 /api/portal/comments 接入。
-      以下脚本做“有则渲染、无则静默隐藏”的优雅降级，保证模块四未上线时页面不报错。
+      评论互动区挂载点：复用模块四 comments.js 实现评论列表、二级楼中楼回复与 DFA 敏感词风控。
     --%>
     <section class="panel comment-panel" id="cms-comment-section">
         <div class="panel-head">
             <h2 class="panel-title">评论互动</h2>
         </div>
         <div id="cms-comment-mount" data-article-id="${article.id}">
-            <p class="comment-empty" id="cms-comment-empty">暂无评论，欢迎留言讨论。</p>
-            <ul class="comment-list" id="cms-comment-list" hidden></ul>
+            <p class="comment-empty">正在加载评论…</p>
         </div>
     </section>
 </main>
 
 <jsp:include page="/WEB-INF/views/common/portal-footer.jsp"/>
-
-<script>
-    (function () {
-        'use strict';
-        var mount = document.getElementById('cms-comment-mount');
-        var listEl = document.getElementById('cms-comment-list');
-        var emptyEl = document.getElementById('cms-comment-empty');
-        if (!mount || !listEl) {
-            return;
-        }
-        var articleId = mount.getAttribute('data-article-id');
-        fetch(window.CMS_CTX + '/api/portal/comments?articleId=' + encodeURIComponent(articleId), {
-            method: 'GET',
-            credentials: 'same-origin',
-            headers: { 'Accept': 'application/json' }
-        }).then(function (response) {
-            return response.ok ? response.json() : null;
-        }).then(function (result) {
-            if (!result || result.code !== 200 || !result.data) {
-                return;
-            }
-            var items = Array.isArray(result.data) ? result.data : (result.data.records || result.data.list || []);
-            if (!items.length) {
-                return;
-            }
-            emptyEl.hidden = true;
-            listEl.hidden = false;
-            items.forEach(function (item) {
-                var li = document.createElement('li');
-                li.className = 'comment-item';
-                var nick = document.createElement('strong');
-                nick.textContent = item.nickname || '匿名访客';
-                var time = document.createElement('span');
-                time.className = 'comment-time';
-                time.textContent = item.createTime || '';
-                var body = document.createElement('p');
-                body.className = 'comment-body';
-                body.textContent = item.content || '';
-                li.appendChild(nick);
-                li.appendChild(time);
-                li.appendChild(body);
-                listEl.appendChild(li);
-            });
-        }).catch(function () {
-            // 互动模块接口尚未就绪时静默降级
-        });
-    })();
-</script>
+<script src="${ctx}/static/interact/comments.js"></script>
 </body>
 </html>
