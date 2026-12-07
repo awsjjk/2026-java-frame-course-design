@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.content.mapper.CmsArticleMapper">
+
+    <!--
+      后台文章分页：LEFT JOIN 分类与作者，把 1 + 2N 次查询压缩为 1 次列表 + 1 次 COUNT；
+      列表刻意不查 content（LONGTEXT）大字段，减少磁盘 I/O 与网络传输。
+    -->
+    <select id="selectArticlePage" resultType="com.cms.content.vo.ArticleVO">
+        SELECT a.id,
+               a.title,
+               a.summary,
+               a.cover_url,
+               a.category_id,
+               c.name AS category_name,
+               a.author_id,
+               u.nickname AS author_name,
+               a.tags,
+               a.status,
+               a.is_top,
+               a.publish_time,
+               a.expire_time,
+               a.view_count,
+               a.version,
+               a.create_time,
+               a.update_time
+        FROM cms_article a
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        LEFT JOIN sys_user u ON u.id = a.author_id
+        WHERE a.is_deleted = 0
+        <if test="keyword != null and keyword != ''">
+            AND (a.title LIKE CONCAT('%', #{keyword}, '%') OR a.summary LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="categoryIds != null and categoryIds.size() > 0">
+            AND a.category_id IN
+            <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">
+                #{cid}
+            </foreach>
+        </if>
+        <if test="status != null">
+            AND a.status = #{status}
+        </if>
+        <if test="authorId != null">
+            AND a.author_id = #{authorId}
+        </if>
+        <if test="isTop != null">
+            AND a.is_top = #{isTop}
+        </if>
+        <if test="startTime != null">
+            AND a.create_time &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND a.create_time &lt;= #{endTime}
+        </if>
+        ORDER BY ${orderBy}
+    </select>
+
+    <!-- 文章详情：含正文大字段与分类名、作者名 -->
+    <select id="selectArticleDetail" resultType="com.cms.content.vo.ArticleDetailVO">
+        SELECT a.id,
+               a.title,
+               a.summary,
+               a.cover_url,
+               a.content,
+               a.category_id,
+               c.name AS category_name,
+               a.author_id,
+               u.nickname AS author_name,
+               a.tags,
+               a.status,
+               a.is_top,
+               a.publish_time,
+               a.expire_time,
+               a.view_count,
+               a.version,
+               a.is_deleted,
+               a.create_time,
+               a.update_time
+        FROM cms_article a
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        LEFT JOIN sys_user u ON u.id = a.author_id
+        WHERE a.id = #{id}
+          AND a.is_deleted = 0
+    </select>
+
+    <!-- 审核中心：固定查询待审核文章，联表带出分类与作者 -->
+    <select id="selectAuditPage" resultType="com.cms.content.vo.ArticleVO">
+        SELECT a.id,
+               a.title,
+               a.summary,
+               a.cover_url,
+               a.category_id,
+               c.name AS category_name,
+               a.author_id,
+               u.nickname AS author_name,
+               a.tags,
+               a.status,
+               a.is_top,
+               a.publish_time,
+               a.version,
+               a.create_time,
+               a.update_time
+        FROM cms_article a
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        LEFT JOIN sys_user u ON u.id = a.author_id
+        WHERE a.is_deleted = 0
+          AND a.status = 1
+        <if test="keyword != null and keyword != ''">
+            AND (a.title LIKE CONCAT('%', #{keyword}, '%') OR a.summary LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY a.update_time ASC, a.id ASC
+    </select>
+
+    <!-- 状态流转（审核 / 批量发布 / 批量下架），独立于编辑乐观锁 -->
+    <update id="updateStatusById">
+        UPDATE cms_article
+        SET status = #{status},
+        <if test="publishTime != null">
+            publish_time = #{publishTime},
+        </if>
+            update_time = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <!-- 批量状态流转 -->
+    <update id="batchUpdateStatus">
+        UPDATE cms_article
+        SET status = #{status},
+        <if test="publishTime != null">
+            publish_time = #{publishTime},
+        </if>
+            update_time = NOW()
+        WHERE is_deleted = 0
+          AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>

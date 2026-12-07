@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cms.content.mapper.CmsCategoryMapper">
+
+    <!-- 一次性拉取全部分类，内存组装无限级树（消除递归查库 N+1） -->
+    <select id="selectAllOrdered" resultType="com.cms.content.entity.CmsCategory">
+        SELECT id,
+               parent_id,
+               name,
+               description,
+               sort_order,
+               status,
+               create_time,
+               update_time
+        FROM cms_category
+        ORDER BY parent_id ASC, sort_order ASC, id ASC
+    </select>
+
+    <!-- 同级分类名称唯一校验 -->
+    <select id="countSiblingName" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM cms_category
+        WHERE parent_id = #{parentId}
+          AND name = #{name}
+        <if test="excludeId != null">
+            AND id != #{excludeId}
+        </if>
+    </select>
+
+    <!-- 直接子分类数量（删除前校验） -->
+    <select id="countChildren" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM cms_category
+        WHERE parent_id = #{parentId}
+    </select>
+
+    <!-- 关联文章数量：刻意不加 is_deleted 过滤，回收站中的文章同样阻止分类删除 -->
+    <select id="countArticlesIncludingDeleted" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM cms_article
+        WHERE category_id = #{categoryId}
+    </select>
+
+</mapper>
